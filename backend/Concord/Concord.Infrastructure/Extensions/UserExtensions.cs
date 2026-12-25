@@ -44,25 +44,31 @@ public static class UserExtensions
         UserPresence? presence,
         FriendRelationshipStatus relationshipStatus = FriendRelationshipStatus.None,
         Guid? pendingRequestId = null,
-        int mutualFriendsCount = 0) => new()
+        int mutualFriendsCount = 0)
     {
-        Id = user.Id,
-        Username = user.Username,
-        Name = user.Name,
-        Surname = user.Surname,
-        AvatarUrl = user.AvatarUrl,
-        Created = user.Created,
-        Status = PresenceService.ToVisibleStatus(presence?.Status ?? PresenceStatus.Offline),
-        LastSeenAt = presence?.LastSeenAt,
-        CustomStatusEmoji = user.IsCustomStatusActive() ? user.CustomStatusEmoji : null,
-        CustomStatusText = user.IsCustomStatusActive() ? user.CustomStatusText : null,
-        RelationshipStatus = relationshipStatus,
-        PendingRequestId = pendingRequestId,
-        MutualFriendsCount = mutualFriendsCount,
-        ActivityApplicationName = presence is not null ? user.ActivityApplicationName : null,
-        ActivityType = presence is not null ? user.ActivityType : null,
-        ActivityStartedAt = presence is not null ? user.ActivityStartedAt : null
-    };
+        var visibleStatus = PresenceService.ToVisibleStatus(presence?.Status ?? PresenceStatus.Offline);
+        var showActivity = visibleStatus != PresenceStatus.Offline;
+
+        return new PublicProfileResponse
+        {
+            Id = user.Id,
+            Username = user.Username,
+            Name = user.Name,
+            Surname = user.Surname,
+            AvatarUrl = user.AvatarUrl,
+            Created = user.Created,
+            Status = visibleStatus,
+            LastSeenAt = presence?.LastSeenAt,
+            CustomStatusEmoji = user.IsCustomStatusActive() ? user.CustomStatusEmoji : null,
+            CustomStatusText = user.IsCustomStatusActive() ? user.CustomStatusText : null,
+            RelationshipStatus = relationshipStatus,
+            PendingRequestId = pendingRequestId,
+            MutualFriendsCount = mutualFriendsCount,
+            ActivityApplicationName = showActivity ? user.ActivityApplicationName : null,
+            ActivityType = showActivity ? user.ActivityType : null,
+            ActivityStartedAt = showActivity ? user.ActivityStartedAt : null
+        };
+    }
 
     private static bool IsCustomStatusActive(this User user) =>
         !string.IsNullOrEmpty(user.CustomStatusText) &&
