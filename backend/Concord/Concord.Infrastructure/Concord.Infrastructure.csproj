@@ -19,6 +19,7 @@
       <PackageReference Include="FirebaseAdmin" Version="3.6.0" />
       <PackageReference Include="Livekit.Server.Sdk.Dotnet" Version="1.2.2" />
       <PackageReference Include="MailKit" Version="4.17.0" />
+      <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
       <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.11" />
       <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.22.0" />
       <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
@@ -27,6 +28,7 @@
       <PackageReference Include="StackExchange.Redis" Version="3.1.13" />
       <PackageReference Include="Stripe.net" Version="50.0.0" />
       <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.22.0" />
+      <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
       <PackageReference Include="UAParser" Version="3.1.47" />
     </ItemGroup>
 
