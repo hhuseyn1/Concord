@@ -145,6 +145,28 @@ public class BillingService(
                 await HandleCheckoutSessionCompletedAsync(stripeEvent);
                 break;
 
+            case EventTypes.CheckoutSessionAsyncPaymentSucceeded:
+                if (stripeEvent.Data.Object is Stripe.Checkout.Session paidSession && IsStarsPurchase(paidSession))
+                    await _starsService.CompleteStarsPurchaseAsync(paidSession);
+                break;
+
+            case EventTypes.CheckoutSessionAsyncPaymentFailed:
+                if (stripeEvent.Data.Object is Stripe.Checkout.Session failedSession && IsStarsPurchase(failedSession))
+                    await _starsService.FailStarsPurchaseAsync(failedSession);
+                break;
+
+            case EventTypes.ChargeRefunded:
+                if (stripeEvent.Data.Object is Charge charge)
+                    await _starsService.RefundStarsPurchaseAsync(charge);
+                break;
+
+            case EventTypes.ChargeDisputeFundsWithdrawn:
+            case EventTypes.ChargeDisputeFundsReinstated:
+                if (stripeEvent.Data.Object is Dispute dispute)
+                    await _starsService.SetStarsPurchaseDisputeAsync(
+                        dispute, stripeEvent.Type == EventTypes.ChargeDisputeFundsWithdrawn);
+                break;
+
             case EventTypes.CustomerSubscriptionUpdated:
                 await HandleSubscriptionUpdatedAsync(stripeEvent);
                 break;
@@ -162,12 +184,15 @@ public class BillingService(
         }
     }
 
+    private static bool IsStarsPurchase(Stripe.Checkout.Session session) =>
+        session.Mode == "payment" || session.Metadata?.GetValueOrDefault("Type") == "StarsPurchase";
+
     private async Task HandleCheckoutSessionCompletedAsync(Event stripeEvent)
     {
         if (stripeEvent.Data.Object is not Stripe.Checkout.Session session)
             return;
 
-        if (session.Mode == "payment" || session.Metadata?.GetValueOrDefault("Type") == "StarsPurchase")
+        if (IsStarsPurchase(session))
         {
             await _starsService.CompleteStarsPurchaseAsync(session);
             return;
@@ -251,7 +276,8 @@ public class BillingService(
         var existing = await _context.Subscriptions
             .FirstOrDefaultAsync(row => row.StripeSubscriptionId == stripeSubscriptionId);
 
-        if (existing is null)
+        // This event can arrive after the subscription already ended; it must not bring premium back.
+        if (existing is null || existing.Status == SubscriptionStatus.Canceled)
             return;
 
         existing.Status = SubscriptionStatus.PastDue;
@@ -301,7 +327,7 @@ public class BillingService(
     private static SubscriptionStatus MapStatus(string stripeStatus) => stripeStatus switch
     {
         "active" or "trialing" => SubscriptionStatus.Active,
-        "past_due" or "unpaid" => SubscriptionStatus.PastDue,
+        "past_due" => SubscriptionStatus.PastDue,
         _ => SubscriptionStatus.Canceled
     };
 

@@ -240,7 +240,7 @@ public class DirectMessagesService(
 
         await _context.SaveChangesAsync();
 
-        await _starsService.TryGrantChatRewardAsync(sender, request.Content);
+        await _starsService.TryGrantChatRewardAsync(currentUserId, request.Content);
 
         var mentionedUserIds = await ResolveAndStoreMentionsAsync(conversation, message, request.Content);
 

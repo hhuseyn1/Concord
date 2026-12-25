@@ -25,4 +25,8 @@ public class StarPurchase : BaseEntity
     public string? StripePaymentIntentId { get; set; }
 
     public DateTime? CompletedAt { get; set; }
+
+    public int RefundedStars { get; set; }
+
+    public int DisputedStars { get; set; }
 }

@@ -304,6 +304,7 @@ enum StarTransactionType {
   transferReceived,
   premiumTrialPurchase,
   packagePurchase,
+  purchaseRefund,
 
   unknown;
 

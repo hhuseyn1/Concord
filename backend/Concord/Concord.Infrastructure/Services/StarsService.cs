@@ -17,6 +17,8 @@ public class StarsService(
     StripeCustomerService stripeCustomerService,
     FriendsService friendsService)
 {
+    private const string PurchaseIdMetadataKey = "PurchaseId";
+
     private readonly ApplicationDbContext _context = context;
     private readonly StripeClient _stripeClient = stripeClient;
     private readonly StripeSettings _stripeSettings = stripeOptions.Value;
@@ -225,25 +227,26 @@ public class StarsService(
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
+        var now = DateTime.UtcNow;
+        var expiresAt = now.AddDays(StarsConstants.PremiumTrialDurationDays);
+
         var debitedRows = await _context.Users
-            .Where(u => u.Id == userId && u.StarsBalance >= StarsConstants.PremiumTrialCostStars)
+            .Where(u => u.Id == userId &&
+                        u.StarsBalance >= StarsConstants.PremiumTrialCostStars &&
+                        (u.PremiumTrialExpiresAt == null || u.PremiumTrialExpiresAt <= now))
             .ExecuteUpdateAsync(setters => setters
-                .SetProperty(u => u.StarsBalance, u => u.StarsBalance - StarsConstants.PremiumTrialCostStars));
-
-        if (debitedRows == 0)
-            throw new InsufficientStarsBalanceException();
-
-        var expiresAt = DateTime.UtcNow.AddDays(StarsConstants.PremiumTrialDurationDays);
-
-        await _context.Users
-            .Where(u => u.Id == userId)
-            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(u => u.StarsBalance, u => u.StarsBalance - StarsConstants.PremiumTrialCostStars)
                 .SetProperty(u => u.PremiumTrialExpiresAt, expiresAt));
 
-        var balanceAfter = await _context.Users
-            .Where(u => u.Id == userId)
-            .Select(u => u.StarsBalance)
-            .FirstAsync();
+        if (debitedRows == 0)
+        {
+            if (await _context.Users.AnyAsync(u => u.Id == userId && u.PremiumTrialExpiresAt > now))
+                throw new PremiumTrialAlreadyActiveException();
+
+            throw new InsufficientStarsBalanceException();
+        }
+
+        var balanceAfter = await GetBalanceAsync(userId);
 
         _context.StarTransactions.Add(new StarTransaction
         {
@@ -264,7 +267,7 @@ public class StarsService(
         };
     }
 
-    public async Task TryGrantChatRewardAsync(User sender, string? content)
+    public async Task TryGrantChatRewardAsync(Guid userId, string? content)
     {
         var trimmed = content?.Trim() ?? string.Empty;
 
@@ -272,35 +275,38 @@ public class StarsService(
             return;
 
         var now = DateTime.UtcNow;
-
-        if (sender.LastStarRewardAt.HasValue &&
-            (now - sender.LastStarRewardAt.Value).TotalSeconds < StarsConstants.ChatRewardCooldownSeconds)
-            return;
-
+        var cooldownEnd = now.AddSeconds(-StarsConstants.ChatRewardCooldownSeconds);
         var today = DateOnly.FromDateTime(now.AddHours(GlobalConstants.TimeZoneOffsetHours));
 
-        if (sender.StarsEarnedTodayDate != today)
-        {
-            sender.StarsEarnedToday = 0;
-            sender.StarsEarnedTodayDate = today;
-        }
+        await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        if (sender.StarsEarnedToday + StarsConstants.ChatRewardAmount > StarsConstants.ChatRewardDailyCap)
+        var rewardedRows = await _context.Users
+            .Where(user => user.Id == userId &&
+                           (user.LastStarRewardAt == null || user.LastStarRewardAt <= cooldownEnd) &&
+                           (user.StarsEarnedTodayDate == null ||
+                            user.StarsEarnedTodayDate != today ||
+                            user.StarsEarnedToday + StarsConstants.ChatRewardAmount <= StarsConstants.ChatRewardDailyCap))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(user => user.StarsBalance, user => user.StarsBalance + StarsConstants.ChatRewardAmount)
+                .SetProperty(user => user.LastStarRewardAt, now)
+                .SetProperty(user => user.StarsEarnedToday, user => user.StarsEarnedTodayDate == today
+                    ? user.StarsEarnedToday + StarsConstants.ChatRewardAmount
+                    : StarsConstants.ChatRewardAmount)
+                .SetProperty(user => user.StarsEarnedTodayDate, today));
+
+        if (rewardedRows == 0)
             return;
-
-        sender.StarsBalance += StarsConstants.ChatRewardAmount;
-        sender.LastStarRewardAt = now;
-        sender.StarsEarnedToday += StarsConstants.ChatRewardAmount;
 
         _context.StarTransactions.Add(new StarTransaction
         {
-            UserId = sender.Id,
+            UserId = userId,
             Type = StarTransactionType.ChatReward,
             Amount = StarsConstants.ChatRewardAmount,
-            BalanceAfter = sender.StarsBalance
+            BalanceAfter = await GetBalanceAsync(userId)
         });
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     public async Task<CreateStarsCheckoutSessionResponse> CreateCheckoutSessionAsync(Guid userId, string packageId)
@@ -348,6 +354,13 @@ public class StarsService(
             Metadata = new Dictionary<string, string>
             {
                 ["Type"] = "StarsPurchase"
+            },
+            PaymentIntentData = new Stripe.Checkout.SessionPaymentIntentDataOptions
+            {
+                Metadata = new Dictionary<string, string>
+                {
+                    [PurchaseIdMetadataKey] = purchase.Id.ToString()
+                }
             },
             LineItems =
             [
@@ -401,50 +414,135 @@ public class StarsService(
 
     public async Task CompleteStarsPurchaseAsync(Stripe.Checkout.Session session)
     {
-        if (string.IsNullOrEmpty(session.ClientReferenceId) || !Guid.TryParse(session.ClientReferenceId, out var purchaseId))
+        if (!Guid.TryParse(session.ClientReferenceId, out var purchaseId))
             return;
 
-        var purchase = await _context.StarPurchases.FirstOrDefaultAsync(purchase => purchase.Id == purchaseId);
+        await UpdatePurchaseAsync(purchaseId, purchase =>
+        {
+            purchase.StripePaymentIntentId ??= session.PaymentIntentId;
+
+            // Delayed payment methods complete the checkout as unpaid and send another event once the money arrives.
+            if (session.PaymentStatus != "paid" || purchase.Status == StarPurchaseStatus.Completed)
+                return;
+
+            purchase.Status = StarPurchaseStatus.Completed;
+            purchase.CompletedAt = DateTime.UtcNow;
+        });
+    }
+
+    public async Task FailStarsPurchaseAsync(Stripe.Checkout.Session session)
+    {
+        if (!Guid.TryParse(session.ClientReferenceId, out var purchaseId))
+            return;
+
+        await UpdatePurchaseAsync(purchaseId, purchase =>
+        {
+            if (purchase.Status == StarPurchaseStatus.Pending)
+                purchase.Status = StarPurchaseStatus.Failed;
+        });
+    }
+
+    public async Task RefundStarsPurchaseAsync(Charge charge)
+    {
+        var purchaseId = Guid.TryParse(charge.Metadata?.GetValueOrDefault(PurchaseIdMetadataKey), out var metadataPurchaseId)
+            ? metadataPurchaseId
+            : await FindPurchaseIdAsync(charge.PaymentIntentId);
+
+        if (purchaseId is null)
+            return;
+
+        // Stripe can deliver events late or twice; the refunded total only grows.
+        await UpdatePurchaseAsync(purchaseId.Value, purchase =>
+            purchase.RefundedStars = Math.Max(
+                purchase.RefundedStars,
+                GetProportionalStars(purchase.StarsGranted, charge.AmountRefunded, charge.Amount)));
+    }
+
+    public async Task SetStarsPurchaseDisputeAsync(Dispute dispute, bool fundsWithdrawn)
+    {
+        var purchaseId = await FindPurchaseIdAsync(dispute.PaymentIntentId);
+
+        if (purchaseId is null)
+            return;
+
+        await UpdatePurchaseAsync(purchaseId.Value, purchase =>
+            purchase.DisputedStars = fundsWithdrawn
+                ? GetProportionalStars(purchase.StarsGranted, dispute.Amount, (long)(purchase.PriceAmount * 100))
+                : 0);
+    }
+
+    private async Task<Guid?> FindPurchaseIdAsync(string? paymentIntentId)
+    {
+        if (string.IsNullOrEmpty(paymentIntentId))
+            return null;
+
+        return await _context.StarPurchases
+            .Where(purchase => purchase.StripePaymentIntentId == paymentIntentId)
+            .Select(purchase => (Guid?)purchase.Id)
+            .FirstOrDefaultAsync();
+    }
+
+    private static int GetProportionalStars(int stars, long amount, long totalAmount) =>
+        amount >= totalAmount ? stars : (int)Math.Ceiling((decimal)stars * amount / totalAmount);
+
+    private static int GetRevokedStars(StarPurchase purchase) =>
+        Math.Min(purchase.StarsGranted, purchase.RefundedStars + purchase.DisputedStars);
+
+    private async Task UpdatePurchaseAsync(Guid purchaseId, Action<StarPurchase> update)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        // The row lock makes simultaneous webhook deliveries wait for each other.
+        var purchase = await _context.StarPurchases
+            .FromSql($"""SELECT * FROM "StarPurchase" WHERE "Id" = {purchaseId} FOR UPDATE""")
+            .FirstOrDefaultAsync();
 
         if (purchase is null)
             return;
 
-        await using var transaction = await _context.Database.BeginTransactionAsync();
+        var wasCompleted = purchase.Status == StarPurchaseStatus.Completed;
+        var previouslyRevoked = wasCompleted ? GetRevokedStars(purchase) : 0;
 
-        var completedRows = await _context.StarPurchases
-            .Where(p => p.Id == purchaseId && p.Status == StarPurchaseStatus.Pending)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(p => p.Status, StarPurchaseStatus.Completed)
-                .SetProperty(p => p.CompletedAt, DateTime.UtcNow)
-                .SetProperty(p => p.StripePaymentIntentId, session.PaymentIntentId));
+        update(purchase);
 
-        if (completedRows == 0)
+        if (purchase.Status == StarPurchaseStatus.Completed)
         {
-            return;
+            if (!wasCompleted)
+                await AddPurchaseTransactionAsync(purchase, StarTransactionType.PackagePurchase, purchase.StarsGranted);
+
+            var revokedChange = GetRevokedStars(purchase) - previouslyRevoked;
+
+            if (revokedChange != 0)
+                await AddPurchaseTransactionAsync(purchase, StarTransactionType.PurchaseRefund, -revokedChange);
         }
-
-        await _context.Users
-            .Where(user => user.Id == purchase.UserId)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(user => user.StarsBalance, user => user.StarsBalance + purchase.StarsGranted));
-
-        var balanceAfter = await _context.Users
-            .Where(user => user.Id == purchase.UserId)
-            .Select(user => user.StarsBalance)
-            .FirstAsync();
-
-        _context.StarTransactions.Add(new StarTransaction
-        {
-            UserId = purchase.UserId,
-            Type = StarTransactionType.PackagePurchase,
-            Amount = purchase.StarsGranted,
-            BalanceAfter = balanceAfter,
-            RelatedPurchaseId = purchase.Id
-        });
 
         await _context.SaveChangesAsync();
         await transaction.CommitAsync();
     }
+
+    // A refund may leave the balance below zero: the Stars could already have been spent or sent to someone else.
+    private async Task AddPurchaseTransactionAsync(StarPurchase purchase, StarTransactionType type, int amount)
+    {
+        await _context.Users
+            .Where(user => user.Id == purchase.UserId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(user => user.StarsBalance, user => user.StarsBalance + amount));
+
+        _context.StarTransactions.Add(new StarTransaction
+        {
+            UserId = purchase.UserId,
+            Type = type,
+            Amount = amount,
+            BalanceAfter = await GetBalanceAsync(purchase.UserId),
+            RelatedPurchaseId = purchase.Id
+        });
+    }
+
+    private async Task<int> GetBalanceAsync(Guid userId) =>
+        await _context.Users
+            .Where(user => user.Id == userId)
+            .Select(user => user.StarsBalance)
+            .FirstAsync();
 
     private static bool IsTrialActive(User user) =>
         user.PremiumTrialExpiresAt.HasValue && user.PremiumTrialExpiresAt.Value > DateTime.UtcNow;

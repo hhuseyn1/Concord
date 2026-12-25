@@ -38,6 +38,7 @@ String starsTransactionLabel(AppLocalizations l10n, StarTransactionResponse tran
     StarTransactionType.transferSent => l10n.starsHistorySentTo(name),
     StarTransactionType.premiumTrialPurchase => l10n.starsHistoryPremiumTrial,
     StarTransactionType.packagePurchase => l10n.starsHistoryPackagePurchase,
+    StarTransactionType.purchaseRefund => l10n.starsHistoryPurchaseRefund,
     StarTransactionType.unknown => l10n.starsHistoryUnknown,
   };
 }

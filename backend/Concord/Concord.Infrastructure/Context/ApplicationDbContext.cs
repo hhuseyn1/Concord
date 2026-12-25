@@ -742,6 +742,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
         builder.HasIndex(purchase => purchase.UserId);
         builder.HasIndex(purchase => purchase.StripeCheckoutSessionId);
+        builder.HasIndex(purchase => purchase.StripePaymentIntentId);
 
         builder.HasOne<User>()
             .WithMany()

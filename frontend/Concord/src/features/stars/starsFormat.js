@@ -5,6 +5,7 @@ const TRANSACTION_TYPES = [
   'TransferReceived',
   'PremiumTrialPurchase',
   'PackagePurchase',
+  'PurchaseRefund',
 ]
 
 const DEBIT_TYPES = new Set(['TransferSent', 'PremiumTrialPurchase'])
@@ -70,6 +71,8 @@ export function transactionLabel(t, transaction) {
       return t('stars.history.premiumTrial')
     case 'PackagePurchase':
       return t('stars.history.packagePurchase')
+    case 'PurchaseRefund':
+      return t('stars.history.purchaseRefund')
     default:
       return t('stars.history.unknown')
   }

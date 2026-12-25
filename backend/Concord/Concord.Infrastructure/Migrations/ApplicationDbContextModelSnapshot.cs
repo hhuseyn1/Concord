@@ -1146,6 +1146,9 @@ namespace Concord.Infrastructure.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
 
+                    b.Property<int>("DisputedStars")
+                        .HasColumnType("integer");
+
                     b.Property<string>("PackageId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1159,6 +1162,9 @@ namespace Concord.Infrastructure.Migrations
                     b.Property<decimal>("PriceAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("RefundedStars")
+                        .HasColumnType("integer");
 
                     b.Property<int>("StarsGranted")
                         .HasColumnType("integer");
@@ -1180,6 +1186,8 @@ namespace Concord.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("StripeCheckoutSessionId");
+
+                    b.HasIndex("StripePaymentIntentId");
 
                     b.HasIndex("UserId");
 

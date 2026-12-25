@@ -2178,6 +2178,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get starsHistoryPackagePurchase => 'Stars purchase';
 
   @override
+  String get starsHistoryPurchaseRefund => 'Purchase refund or dispute';
+
+  @override
   String get starsHistoryUnknown => 'Stars adjustment';
 
   @override

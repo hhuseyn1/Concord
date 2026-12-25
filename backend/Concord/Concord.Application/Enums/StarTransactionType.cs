@@ -6,5 +6,6 @@ public enum StarTransactionType
     TransferSent,
     TransferReceived,
     PremiumTrialPurchase,
-    PackagePurchase
+    PackagePurchase,
+    PurchaseRefund
 }

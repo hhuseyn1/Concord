@@ -456,6 +456,7 @@ class _TransactionRow extends StatelessWidget {
     StarTransactionType.transferSent => Icons.call_made,
     StarTransactionType.premiumTrialPurchase => Icons.auto_awesome,
     StarTransactionType.packagePurchase => Icons.shopping_bag_outlined,
+    StarTransactionType.purchaseRefund => Icons.undo,
     StarTransactionType.unknown => Icons.star_outline,
   };
 

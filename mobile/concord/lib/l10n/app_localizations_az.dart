@@ -2188,6 +2188,10 @@ class AppLocalizationsAz extends AppLocalizations {
   String get starsHistoryPackagePurchase => 'Stars alışı';
 
   @override
+  String get starsHistoryPurchaseRefund =>
+      'Geri qaytarılma və ya etiraz';
+
+  @override
   String get starsHistoryUnknown => 'Stars düzəlişi';
 
   @override
