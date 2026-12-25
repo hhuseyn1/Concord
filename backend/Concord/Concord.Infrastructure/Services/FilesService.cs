@@ -93,18 +93,37 @@ public class FilesService(IFileStorage fileStorage, ApplicationDbContext context
 
     public bool IsOwnUploadUrl(string? url) => _fileStorage.OwnsUrl(url);
 
-    public async Task<bool> IsOwnAttachmentAsync(Guid userId, string? url)
+    public async Task<bool> IsOwnUploadAsync(Guid userId, string? url, UploadPurpose purpose)
     {
         if (!IsOwnUploadUrl(url))
             return false;
 
         return await _context.UploadedFiles.AnyAsync(file =>
-            file.Url == url && file.UploaderUserId == userId && file.Purpose == UploadPurpose.Attachment);
+            file.Url == url && file.UploaderUserId == userId && file.Purpose == purpose);
     }
 
+    public Task<bool> IsOwnAttachmentAsync(Guid userId, string? url) =>
+        IsOwnUploadAsync(userId, url, UploadPurpose.Attachment);
+
+    /// <summary>
+    /// Deletes a file this API saved, once nothing refers to it any more. Call after saving the change
+    /// that dropped the caller's own reference.
+    /// </summary>
     public async Task DeleteFileAsync(string? url)
     {
         if (string.IsNullOrWhiteSpace(url))
+            return;
+
+        if (!await _context.UploadedFiles.AnyAsync(file => file.Url == url))
+            return;
+
+        var isInUse =
+            await _context.Users.AnyAsync(user => user.AvatarUrl == url) ||
+            await _context.Servers.AnyAsync(server => server.IconUrl == url) ||
+            await _context.Messages.AnyAsync(message => message.AttachmentUrl == url) ||
+            await _context.DirectMessages.AnyAsync(message => message.AttachmentUrl == url);
+
+        if (isInUse)
             return;
 
         await _fileStorage.DeleteAsync(url);

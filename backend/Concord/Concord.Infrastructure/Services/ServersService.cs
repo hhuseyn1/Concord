@@ -14,7 +14,9 @@ public class ServersService(
     ApplicationDbContext context,
     FilesService filesService,
     PermissionService permissionService,
-    IServersRealtimeNotifier realtimeNotifier)
+    ServerVoiceService serverVoiceService,
+    IServersRealtimeNotifier realtimeNotifier,
+    IRealtimeAccessRevoker realtimeAccessRevoker)
 {
     private const string InviteCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private const int InviteCodeLength = 8;
@@ -22,14 +24,17 @@ public class ServersService(
     private readonly ApplicationDbContext _context = context;
     private readonly FilesService _filesService = filesService;
     private readonly PermissionService _permissionService = permissionService;
+    private readonly ServerVoiceService _serverVoiceService = serverVoiceService;
     private readonly IServersRealtimeNotifier _realtimeNotifier = realtimeNotifier;
+    private readonly IRealtimeAccessRevoker _realtimeAccessRevoker = realtimeAccessRevoker;
 
     public async Task<ServerResponse> CreateServerAsync(Guid currentUserId, CreateServerRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new ParameterValidationException(nameof(request.Name));
 
-        if (!string.IsNullOrWhiteSpace(request.IconUrl) && !_filesService.IsOwnUploadUrl(request.IconUrl))
+        if (!string.IsNullOrWhiteSpace(request.IconUrl) &&
+            !await _filesService.IsOwnUploadAsync(currentUserId, request.IconUrl, UploadPurpose.ServerIcon))
             throw new ParameterValidationException(nameof(request.IconUrl));
 
         var server = new Server
@@ -61,7 +66,9 @@ public class ServersService(
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new ParameterValidationException(nameof(request.Name));
 
-        if (!string.IsNullOrWhiteSpace(request.IconUrl) && !_filesService.IsOwnUploadUrl(request.IconUrl))
+        if (!string.IsNullOrWhiteSpace(request.IconUrl) &&
+            request.IconUrl != server.IconUrl &&
+            !await _filesService.IsOwnUploadAsync(currentUserId, request.IconUrl, UploadPurpose.ServerIcon))
             throw new ParameterValidationException(nameof(request.IconUrl));
 
         var oldIconUrl = server.IconUrl;
@@ -160,6 +167,8 @@ public class ServersService(
             await _context.SaveChangesAsync();
         }
 
+        await _realtimeAccessRevoker.RevokeServerAccessAsync(currentUserId, serverId);
+        await _serverVoiceService.DisconnectAsync(serverId, currentUserId);
         await _realtimeNotifier.ServerMemberLeftAsync(serverId, currentUserId);
     }
 
@@ -179,6 +188,8 @@ public class ServersService(
 
         await _context.SaveChangesAsync();
 
+        await _realtimeAccessRevoker.RevokeServerAccessAsync(targetUserId, serverId);
+        await _serverVoiceService.DisconnectAsync(serverId, targetUserId);
         await _realtimeNotifier.ServerMemberLeftAsync(serverId, targetUserId);
         await _realtimeNotifier.RemovedFromServerAsync(targetUserId, serverId);
     }

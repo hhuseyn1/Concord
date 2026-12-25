@@ -20,6 +20,17 @@ public class ServersHub(ServersService serversService) : Hub
             await _serversService.AssertServerMemberAsync(userId, serverId);
 
             await Groups.AddToGroupAsync(Context.ConnectionId, $"Server:{serverId}");
+
+            // Access may have been revoked between the check and the join.
+            try
+            {
+                await _serversService.AssertServerMemberAsync(userId, serverId);
+            }
+            catch
+            {
+                await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"Server:{serverId}");
+                throw;
+            }
         }
         catch (Exception ex)
         {

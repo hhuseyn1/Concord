@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Concord.Application.Enums;
 using Concord.Application.Models;
@@ -7,6 +8,7 @@ using Concord.Domain.Exceptions;
 using Concord.Infrastructure.Context;
 using Concord.Infrastructure.Extensions;
 using Concord.Infrastructure.Settings;
+using Google.Protobuf;
 using Livekit.Server.Sdk.Dotnet;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -23,6 +25,12 @@ public class VoiceService(
     IVoiceRealtimeNotifier realtimeNotifier)
 {
     public const string DirectCallRoomPrefix = "dm:";
+
+    // Only has to last until the client joins; LiveKit renews it for people in the room. A longer life
+    // would let someone who was removed walk back in with a saved token.
+    private static readonly TimeSpan JoinTokenLifetime = TimeSpan.FromMinutes(5);
+
+    private static readonly JsonParser WebhookParser = new(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
 
     private readonly ApplicationDbContext _context = context;
     private readonly ChannelsService _channelsService = channelsService;
@@ -80,7 +88,7 @@ public class VoiceService(
 
         try
         {
-            webhookEvent = await VerifyAndParseWebhookAsync(rawBody, authHeader);
+            webhookEvent = VerifyAndParseWebhook(rawBody, authHeader);
         }
         catch (Exception)
         {
@@ -122,6 +130,16 @@ public class VoiceService(
         switch (webhookEvent.Event)
         {
             case "participant_joined":
+                if (!await CanConnectAsync(userId, channelId))
+                {
+                    await _roomServiceClient.RemoveParticipant(new RoomParticipantIdentity
+                    {
+                        Room = roomName,
+                        Identity = webhookEvent.Participant.Identity
+                    });
+                    break;
+                }
+
                 await _realtimeNotifier.VoiceParticipantJoinedAsync(channelId, userId);
                 break;
 
@@ -133,12 +151,38 @@ public class VoiceService(
         return true;
     }
 
-    private Task<WebhookEvent> VerifyAndParseWebhookAsync(byte[] rawBody, string authHeader)
+    /// <summary>
+    /// A voice token stays valid after its owner is removed from the server, so access is checked again
+    /// when they join.
+    /// </summary>
+    private async Task<bool> CanConnectAsync(Guid userId, Guid channelId)
     {
-        var webhookReceiver = new WebhookReceiver(_liveKitSettings.ApiKey, _liveKitSettings.ApiSecret);
-        var body = Encoding.UTF8.GetString(rawBody);
+        try
+        {
+            await _channelsService.AssertChannelPermissionAsync(userId, channelId, ServerPermission.Connect);
+            return true;
+        }
+        catch (Exception ex) when (ex is ForbiddenException or ChannelNotFoundException)
+        {
+            return false;
+        }
+    }
 
-        return Task.FromResult(webhookReceiver.Receive(body, authHeader));
+    /// <summary>
+    /// Does what the SDK's WebhookReceiver does, except that fields the SDK does not know yet are
+    /// skipped. WebhookReceiver rejects them, so a newer LiveKit server makes it refuse every
+    /// participant event.
+    /// </summary>
+    private WebhookEvent VerifyAndParseWebhook(byte[] rawBody, string authHeader)
+    {
+        var claims = new TokenVerifier(_liveKitSettings.ApiKey, _liveKitSettings.ApiSecret).Verify(authHeader);
+
+        var expectedHash = Convert.FromBase64String(claims.Sha256 ?? string.Empty);
+
+        if (!CryptographicOperations.FixedTimeEquals(expectedHash, SHA256.HashData(rawBody)))
+            throw new UnauthorizedAccessException();
+
+        return WebhookParser.Parse<WebhookEvent>(Encoding.UTF8.GetString(rawBody));
     }
 
     private async Task<VoiceTokenResponse> MintTokenAsync(Guid userId, string room, bool canPublish = true)
@@ -153,6 +197,7 @@ public class VoiceService(
         var token = new AccessToken(_liveKitSettings.ApiKey, _liveKitSettings.ApiSecret)
             .WithIdentity(userId.ToString())
             .WithName(displayName)
+            .WithTtl(JoinTokenLifetime)
             .WithGrants(new VideoGrants
             {
                 RoomJoin = true,

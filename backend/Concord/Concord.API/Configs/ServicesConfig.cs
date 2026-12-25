@@ -20,6 +20,7 @@ public static class ServicesConfig
         services.AddScoped<PermissionService>();
         services.AddScoped<RolesService>();
         services.AddScoped<ModerationService>();
+        services.AddScoped<ServerVoiceService>();
         services.AddScoped<ServersService>();
         services.AddScoped<ChannelsService>();
         services.AddScoped<MessagesService>();

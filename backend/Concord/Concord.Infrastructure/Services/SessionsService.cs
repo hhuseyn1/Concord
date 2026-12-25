@@ -1,3 +1,4 @@
+using Concord.Application.Realtime;
 using Concord.Domain.Exceptions;
 using Concord.Infrastructure.Context;
 using Concord.Infrastructure.Extensions;
@@ -5,9 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Concord.Infrastructure.Services;
 
-public class SessionsService(ApplicationDbContext context)
+public class SessionsService(ApplicationDbContext context, IRealtimeAccessRevoker realtimeAccessRevoker)
 {
     private readonly ApplicationDbContext _context = context;
+    private readonly IRealtimeAccessRevoker _realtimeAccessRevoker = realtimeAccessRevoker;
 
     public async Task<List<Application.Models.SessionResponse>> GetMySessionsAsync(Guid userId, Guid currentSessionId)
     {
@@ -30,6 +32,7 @@ public class SessionsService(ApplicationDbContext context)
         _context.Sessions.Remove(session);
 
         await _context.SaveChangesAsync();
+        await _realtimeAccessRevoker.DisconnectRevokedSessionsAsync(userId);
     }
 
     public async Task RevokeCurrentSessionAsync(Guid userId, Guid currentSessionId)
@@ -37,6 +40,8 @@ public class SessionsService(ApplicationDbContext context)
         await _context.Sessions
             .Where(session => session.UserId == userId && session.Id == currentSessionId)
             .ExecuteDeleteAsync();
+
+        await _realtimeAccessRevoker.DisconnectRevokedSessionsAsync(userId);
     }
 
     public async Task RevokeOtherSessionsAsync(Guid userId, Guid currentSessionId)
@@ -44,5 +49,7 @@ public class SessionsService(ApplicationDbContext context)
         await _context.Sessions
             .Where(session => session.UserId == userId && session.Id != currentSessionId)
             .ExecuteDeleteAsync();
+
+        await _realtimeAccessRevoker.DisconnectRevokedSessionsAsync(userId);
     }
 }

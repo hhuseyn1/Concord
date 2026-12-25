@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Concord.Application.Email;
 using Concord.Application.Models;
+using Concord.Application.Realtime;
 using Concord.Domain.Entities;
 using Concord.Domain.Enums;
 using Concord.Domain.Exceptions;
@@ -26,6 +27,7 @@ public class AuthenticationService(
     IEmailSender emailSender,
     TwoFactorService twoFactorService,
     IHttpContextAccessor httpContextAccessor,
+    IRealtimeAccessRevoker realtimeAccessRevoker,
     ILogger<AuthenticationService> logger)
 {
     private const int MaxFailedLoginAttempts = 5;
@@ -48,6 +50,7 @@ public class AuthenticationService(
     private readonly EmailSettings _emailSettings = emailOptions.Value;
     private readonly IEmailSender _emailSender = emailSender;
     private readonly IHttpContextAccessor _httpContextAccessor = httpContextAccessor;
+    private readonly IRealtimeAccessRevoker _realtimeAccessRevoker = realtimeAccessRevoker;
     private readonly ILogger<AuthenticationService> _logger = logger;
 
     public async Task<TokenResponse> LoginAsync(LoginRequest request)
@@ -336,6 +339,7 @@ public class AuthenticationService(
             _logger.LogWarning("Refresh token reuse detected for session {SessionId} (user {UserId}) - session revoked",
                 sessionId, session.UserId);
             await _context.Sessions.Where(s => s.Id == sessionId).ExecuteDeleteAsync();
+            await _realtimeAccessRevoker.DisconnectRevokedSessionsAsync(session.UserId);
             throw new UnauthorizedAccessException();
         }
 
@@ -362,6 +366,8 @@ public class AuthenticationService(
         await _context.Sessions
             .Where(session => session.UserId == userId)
             .ExecuteDeleteAsync();
+
+        await _realtimeAccessRevoker.DisconnectRevokedSessionsAsync(userId);
     }
 
     public async Task LogoutOtherSessionsAsync(Guid userId, Guid exceptSessionId)
@@ -369,6 +375,8 @@ public class AuthenticationService(
         await _context.Sessions
             .Where(session => session.UserId == userId && session.Id != exceptSessionId)
             .ExecuteDeleteAsync();
+
+        await _realtimeAccessRevoker.DisconnectRevokedSessionsAsync(userId);
     }
 
     public async Task ChangePasswordAsync(Guid userId, Guid currentSessionId, ChangePasswordRequest request)

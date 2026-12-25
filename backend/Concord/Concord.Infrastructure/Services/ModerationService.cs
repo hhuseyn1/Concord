@@ -6,7 +6,6 @@ using Concord.Domain.Entities;
 using Concord.Domain.Exceptions;
 using Concord.Infrastructure.Context;
 using Concord.Infrastructure.Extensions;
-using Livekit.Server.Sdk.Dotnet;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -16,8 +15,9 @@ public class ModerationService(
     ApplicationDbContext context,
     ServersService serversService,
     PermissionService permissionService,
-    RoomServiceClient roomServiceClient,
+    ServerVoiceService serverVoiceService,
     IServersRealtimeNotifier realtimeNotifier,
+    IRealtimeAccessRevoker realtimeAccessRevoker,
     IAuditLogService auditLogService,
     ILogger<ModerationService> logger)
 {
@@ -28,8 +28,9 @@ public class ModerationService(
     private readonly ApplicationDbContext _context = context;
     private readonly ServersService _serversService = serversService;
     private readonly PermissionService _permissionService = permissionService;
-    private readonly RoomServiceClient _roomServiceClient = roomServiceClient;
+    private readonly ServerVoiceService _serverVoiceService = serverVoiceService;
     private readonly IServersRealtimeNotifier _realtimeNotifier = realtimeNotifier;
+    private readonly IRealtimeAccessRevoker _realtimeAccessRevoker = realtimeAccessRevoker;
     private readonly IAuditLogService _auditLogService = auditLogService;
     private readonly ILogger<ModerationService> _logger = logger;
 
@@ -87,7 +88,8 @@ public class ModerationService(
 
         await _context.SaveChangesAsync();
 
-        await DisconnectFromServerVoiceAsync(serverId, targetUserId);
+        await _realtimeAccessRevoker.RevokeServerAccessAsync(targetUserId, serverId);
+        await _serverVoiceService.DisconnectAsync(serverId, targetUserId);
 
         await _realtimeNotifier.ServerMemberLeftAsync(serverId, targetUserId);
         await _realtimeNotifier.RemovedFromServerAsync(targetUserId, serverId);
@@ -158,7 +160,7 @@ public class ModerationService(
 
         await _context.SaveChangesAsync();
 
-        await ApplyVoicePublishPermissionAsync(serverId, targetUserId, canPublish: !muted);
+        await _serverVoiceService.SetCanPublishAsync(serverId, targetUserId, canPublish: !muted);
 
         await _realtimeNotifier.ServerModerationChangedAsync(serverId, targetUserId);
 
@@ -191,7 +193,7 @@ public class ModerationService(
 
         await _context.SaveChangesAsync();
 
-        await ApplyVoicePublishPermissionAsync(serverId, targetUserId, canPublish: false);
+        await _serverVoiceService.SetCanPublishAsync(serverId, targetUserId, canPublish: false);
 
         await _realtimeNotifier.ServerModerationChangedAsync(serverId, targetUserId);
 
@@ -218,7 +220,7 @@ public class ModerationService(
 
         await _context.SaveChangesAsync();
 
-        await ApplyVoicePublishPermissionAsync(serverId, targetUserId, canPublish: !member.IsMuted);
+        await _serverVoiceService.SetCanPublishAsync(serverId, targetUserId, canPublish: !member.IsMuted);
 
         await _realtimeNotifier.ServerModerationChangedAsync(serverId, targetUserId);
 
@@ -244,77 +246,6 @@ public class ModerationService(
     {
         return await _context.ServerMembers.FirstOrDefaultAsync(member => member.ServerId == serverId && member.UserId == userId)
             ?? throw new TargetNotServerMemberException();
-    }
-
-    private async Task ApplyVoicePublishPermissionAsync(Guid serverId, Guid userId, bool canPublish)
-    {
-        foreach (var room in await GetLiveVoiceRoomsAsync(serverId))
-        {
-            try
-            {
-                await _roomServiceClient.UpdateParticipant(new UpdateParticipantRequest
-                {
-                    Room = room,
-                    Identity = userId.ToString(),
-                    Permission = new ParticipantPermission
-                    {
-                        CanSubscribe = true,
-                        CanPublish = canPublish,
-                        CanPublishData = canPublish
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Could not update LiveKit permissions for {UserId} in room {Room}", userId, room);
-            }
-        }
-    }
-
-    private async Task DisconnectFromServerVoiceAsync(Guid serverId, Guid userId)
-    {
-        foreach (var room in await GetLiveVoiceRoomsAsync(serverId))
-        {
-            try
-            {
-                await _roomServiceClient.RemoveParticipant(new RoomParticipantIdentity
-                {
-                    Room = room,
-                    Identity = userId.ToString()
-                });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Could not remove {UserId} from LiveKit room {Room}", userId, room);
-            }
-        }
-    }
-
-    private async Task<List<string>> GetLiveVoiceRoomsAsync(Guid serverId)
-    {
-        var voiceChannelIds = await _context.Channels
-            .Where(channel => channel.ServerId == serverId && channel.Type == ChannelType.Voice)
-            .Select(channel => channel.Id)
-            .ToListAsync();
-
-        if (voiceChannelIds.Count == 0)
-            return [];
-
-        var request = new ListRoomsRequest();
-        request.Names.AddRange(voiceChannelIds.Select(id => id.ToString()));
-
-        try
-        {
-            var response = await _roomServiceClient.ListRooms(request);
-
-            return response.Rooms.Select(room => room.Name).ToList();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not list LiveKit rooms for server {ServerId}; skipping live voice enforcement", serverId);
-
-            return [];
-        }
     }
 
     private static void ValidateReason(string? reason)
