@@ -22,8 +22,11 @@ export async function getQrLoginRequest(userCode) {
   return request(`QrLogin/Requests/${encodeURIComponent(userCode)}`);
 }
 
-export async function approveQrLogin(userCode) {
-  return request(`QrLogin/Requests/${encodeURIComponent(userCode)}/Approve`, { method: 'POST' });
+export async function approveQrLogin(userCode, password) {
+  return request(`QrLogin/Requests/${encodeURIComponent(userCode)}/Approve`, {
+    method: 'POST',
+    body: { Password: password },
+  });
 }
 
 export async function denyQrLogin(userCode) {

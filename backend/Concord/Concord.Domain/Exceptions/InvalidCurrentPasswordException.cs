@@ -1,4 +1,4 @@
 namespace Concord.Domain.Exceptions;
 
-public class InvalidCurrentPasswordException() : UnauthorizedAccessException("Current password is incorrect.")
+public class InvalidCurrentPasswordException() : Exception("Current password is incorrect.")
 { }

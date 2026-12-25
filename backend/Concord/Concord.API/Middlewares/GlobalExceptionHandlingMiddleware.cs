@@ -22,6 +22,12 @@ public class GlobalExceptionHandlingMiddleware(ILogger<GlobalExceptionHandlingMi
             LogWarning(_logger, ex);
             await WriteErrorAsync(context, StatusCodes.Status400BadRequest, ex.Message);
         }
+        // Not a 401: clients treat that as an expired session and sign the user out.
+        catch (InvalidCurrentPasswordException ex)
+        {
+            LogWarning(_logger, ex);
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, ex.Message);
+        }
         catch (UnauthorizedAccessException ex)
         {
             LogWarning(_logger, ex);

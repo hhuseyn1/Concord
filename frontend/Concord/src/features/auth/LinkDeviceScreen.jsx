@@ -6,6 +6,7 @@ import * as qrLoginService from '../../api/qrLoginService'
 import { Button } from '../../components/ui/Button'
 import { FormField } from '../../components/ui/FormField'
 import { Input } from '../../components/ui/Input'
+import { PasswordInput } from '../../components/ui/PasswordInput'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { Spinner } from '../../components/ui/Spinner'
 import { toast } from '../../components/ui/Toast'
@@ -19,6 +20,7 @@ export function LinkDeviceScreen() {
 
   const [code, setCode] = useState(searchParams.get('code') ?? '')
   const [request, setRequest] = useState(null)
+  const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -60,7 +62,7 @@ export function LinkDeviceScreen() {
     setSubmitting(true)
     setError('')
     try {
-      await qrLoginService.approveQrLogin(request.UserCode)
+      await qrLoginService.approveQrLogin(request.UserCode, password)
       toast({ variant: 'success', title: t('qrLogin.approved') })
       navigate('/cabinet', { replace: true })
     } catch (approveError) {
@@ -116,7 +118,14 @@ export function LinkDeviceScreen() {
         {loading && request === null && codeFromUrl && <Skeleton className="h-32 w-full rounded-md" />}
 
         {request && (
-          <>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              handleApprove()
+            }}
+            noValidate
+          >
             <div className="flex items-start gap-3 rounded-md border border-border-default bg-surface-sidebar p-3">
               <MonitorSmartphone className="mt-0.5 size-5 shrink-0 text-fg-muted" aria-hidden="true" />
               <div className="min-w-0 text-sm">
@@ -132,23 +141,27 @@ export function LinkDeviceScreen() {
               {t('qrLogin.approveWarning')}
             </p>
 
-            {error && (
-              <p role="alert" className="text-sm text-danger">
-                {error}
-              </p>
-            )}
+            <FormField label={t('qrLogin.password')} error={error} htmlFor="link-password">
+              <PasswordInput
+                id="link-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
+                autoFocus
+              />
+            </FormField>
 
             <div className="flex gap-2">
-              <Button onClick={handleApprove} disabled={submitting} className="flex-1">
+              <Button type="submit" disabled={submitting || password.length === 0} className="flex-1">
                 {submitting ? <Spinner size="sm" /> : <Check className="size-4" aria-hidden="true" />}
                 {t('qrLogin.approve')}
               </Button>
-              <Button variant="danger" onClick={handleDeny} disabled={submitting} className="flex-1">
+              <Button type="button" variant="danger" onClick={handleDeny} disabled={submitting} className="flex-1">
                 <X className="size-4" aria-hidden="true" />
                 {t('qrLogin.deny')}
               </Button>
             </div>
-          </>
+          </form>
         )}
       </div>
     </AuthLayout>

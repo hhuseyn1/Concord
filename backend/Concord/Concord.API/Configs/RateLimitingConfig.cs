@@ -53,12 +53,14 @@ public static class RateLimitingConfig
                             _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
 
                     "POST Api/V1.0/Me:Change-password" or
+                    "DELETE Api/V1.0/Users/Me" or
+                    "POST Api/V1.0/QrLogin/Requests/{userCode}/Approve" or
                     "POST Api/V1.0/Me/TwoFactor/Setup" or
                     "POST Api/V1.0/Me/TwoFactor/Enable" or
                     "POST Api/V1.0/Me/TwoFactor/Disable" or
                     "POST Api/V1.0/Me/TwoFactor/Recovery-Codes" =>
                         RateLimitPartition.GetFixedWindowLimiter(
-                            $"change-password:{GetUserOrIp(httpContext)}",
+                            $"password-check:{GetUserOrIp(httpContext)}",
                             _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
 
                     "POST Api/V1.0/Servers/{serverId:guid}/Channels/{channelId:guid}/Messages" or
@@ -87,7 +89,6 @@ public static class RateLimitingConfig
                     "POST Api/V1.0/QrLogin/Sessions" or
                     "GET Api/V1.0/QrLogin/Sessions/Status" or
                     "GET Api/V1.0/QrLogin/Requests/{userCode}" or
-                    "POST Api/V1.0/QrLogin/Requests/{userCode}/Approve" or
                     "POST Api/V1.0/QrLogin/Requests/{userCode}/Deny" =>
                         RateLimitPartition.GetFixedWindowLimiter(
                             $"qr-login:{GetUserOrIp(httpContext)}",

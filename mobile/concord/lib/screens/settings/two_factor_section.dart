@@ -68,17 +68,35 @@ class _TwoFactorSectionState extends ConsumerState<TwoFactorSection> {
   }
 
   Future<void> _startSetup() async {
+    final l10n = AppLocalizations.of(context);
+    final password = await showDialog<String>(
+      context: context,
+      builder: (context) => _PasswordOnlyDialog(
+        title: l10n.enableTwoFactorButton,
+        description: l10n.twoFactorSetupPasswordDescription,
+        confirmLabel: l10n.continueButton,
+      ),
+    );
+    if (password == null || !mounted) return;
     setState(() {
       _startingSetup = true;
       _setupError = null;
     });
     try {
-      final setup = await _authService.startTwoFactorSetup();
+      final setup = await _authService.startTwoFactorSetup(password: password);
       if (!mounted) return;
       setState(() => _setup = setup);
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _setupError = e.message.isNotEmpty ? e.message : AppLocalizations.of(context).errorStartTwoFactorFailed);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.isValidationError
+                ? l10n.deleteAccountIncorrectPasswordError
+                : (e.message.isNotEmpty ? e.message : l10n.errorStartTwoFactorFailed),
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _startingSetup = false);
     }

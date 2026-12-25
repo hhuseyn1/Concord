@@ -27,8 +27,8 @@ export async function getTwoFactorStatus() {
   return request('Me/TwoFactor');
 }
 
-export async function startTwoFactorSetup() {
-  return request('Me/TwoFactor/Setup', { method: 'POST' });
+export async function startTwoFactorSetup(password) {
+  return request('Me/TwoFactor/Setup', { method: 'POST', body: { Password: password } });
 }
 
 export async function enableTwoFactor(code) {

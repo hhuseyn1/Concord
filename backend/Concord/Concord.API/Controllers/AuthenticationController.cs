@@ -96,9 +96,9 @@ public class AuthenticationController(
 
     [HttpPost("Me/TwoFactor/Setup")]
     [Authorize]
-    public async Task<TwoFactorSetupResponse> StartTwoFactorSetupAsync()
+    public async Task<TwoFactorSetupResponse> StartTwoFactorSetupAsync([FromBody] ConfirmPasswordRequest request)
     {
-        return await _twoFactorService.StartSetupAsync(GetUserId());
+        return await _twoFactorService.StartSetupAsync(GetUserId(), request.Password);
     }
 
     [HttpPost("Me/TwoFactor/Enable")]

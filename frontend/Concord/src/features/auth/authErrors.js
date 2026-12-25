@@ -119,6 +119,9 @@ export function mapQrLoginApprovalError(error) {
   if (error?.isRateLimited) {
     return 'Too many attempts. Please wait a moment and try again.'
   }
+  if (error?.status === 400) {
+    return 'That password is not correct.'
+  }
   if (error?.status === 404) {
     return 'That sign-in code is invalid or has expired. Ask for a new one.'
   }

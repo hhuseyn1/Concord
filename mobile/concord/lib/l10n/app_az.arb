@@ -316,6 +316,7 @@
   "errorDisableTwoFactorFailed": "İki addımlı doğrulamanı söndürmək mümkün olmadı.",
   "regenerateRecoveryCodesTitle": "Bərpa kodlarını yenilə",
   "regenerateRecoveryCodesDescription": "Mövcud bərpa kodlarınız artıq işləməyəcək. Davam etmək üçün şifrənizi təsdiqləyin.",
+  "twoFactorSetupPasswordDescription": "Autentifikator tətbiqini qurmağa başlamaq üçün şifrənizi daxil edin.",
   "regenerateButton": "Yenilə",
   "errorRegenerateCodesFailed": "Bərpa kodlarını yeniləmək mümkün olmadı.",
   "twoFactorSectionTitle": "İki Addımlı Doğrulama",
