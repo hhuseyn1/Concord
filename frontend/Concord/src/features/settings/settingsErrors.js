@@ -26,9 +26,6 @@ export function mapAvatarUploadError(error) {
 }
 
 export function mapChangePasswordError(error) {
-  if (error?.status === 401) {
-    return 'Current password is incorrect.'
-  }
   if (error?.status === 400) {
     return error.message || 'Check that your new password is at least 8 characters.'
   }
@@ -36,9 +33,6 @@ export function mapChangePasswordError(error) {
 }
 
 export function mapDeleteAccountError(error) {
-  if (error?.status === 401) {
-    return 'Current password is incorrect.'
-  }
   if (error?.status === 400) {
     return error.message || 'Current password is incorrect.'
   }

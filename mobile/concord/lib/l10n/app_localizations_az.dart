@@ -985,6 +985,10 @@ class AppLocalizationsAz extends AppLocalizations {
   String get regenerateButton => 'Yenilə';
 
   @override
+  String get twoFactorSetupPasswordDescription =>
+      'Autentifikator tətbiqini qurmağa başlamaq üçün şifrənizi daxil edin.';
+
+  @override
   String get errorRegenerateCodesFailed =>
       'Bərpa kodlarını yeniləmək mümkün olmadı.';
 
@@ -2188,8 +2192,7 @@ class AppLocalizationsAz extends AppLocalizations {
   String get starsHistoryPackagePurchase => 'Stars alışı';
 
   @override
-  String get starsHistoryPurchaseRefund =>
-      'Geri qaytarılma və ya etiraz';
+  String get starsHistoryPurchaseRefund => 'Geri qaytarılma və ya etiraz';
 
   @override
   String get starsHistoryUnknown => 'Stars düzəlişi';

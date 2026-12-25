@@ -1838,6 +1838,12 @@ abstract class AppLocalizations {
   /// **'Regenerate'**
   String get regenerateButton;
 
+  /// No description provided for @twoFactorSetupPasswordDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password to start setting up your authenticator app.'**
+  String get twoFactorSetupPasswordDescription;
+
   /// No description provided for @errorRegenerateCodesFailed.
   ///
   /// In en, this message translates to:

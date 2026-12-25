@@ -96,7 +96,7 @@ export function useTwoFactorStatus() {
 
 export function useStartTwoFactorSetupMutation() {
   return useMutation({
-    mutationFn: authService.startTwoFactorSetup,
+    mutationFn: (password) => authService.startTwoFactorSetup(password),
   })
 }
 

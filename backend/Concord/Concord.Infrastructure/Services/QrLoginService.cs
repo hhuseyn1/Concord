@@ -126,9 +126,14 @@ public class QrLoginService(
         };
     }
 
-    public async Task ApproveAsync(Guid currentUserId, string? userCode)
+    public async Task ApproveAsync(Guid currentUserId, string? userCode, string? password)
     {
         var session = await GetPendingSessionAsync(userCode);
+
+        var user = await _context.Users.FirstOrDefaultAsync(entry => entry.Id == currentUserId)
+            ?? throw new UserNotFoundException(currentUserId);
+
+        PasswordHasher.EnsureCurrentPassword(user, password);
 
         session.Status = QrLoginStatus.Approved;
         session.ApprovedByUserId = currentUserId;

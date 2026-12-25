@@ -110,8 +110,8 @@ class AuthService {
     return TwoFactorStatusResponse.fromJson(data as Map<String, dynamic>);
   }
 
-  Future<TwoFactorSetupResponse> startTwoFactorSetup() async {
-    final data = await _client.post('/Me/TwoFactor/Setup');
+  Future<TwoFactorSetupResponse> startTwoFactorSetup({required String password}) async {
+    final data = await _client.post('/Me/TwoFactor/Setup', body: {'Password': password});
     return TwoFactorSetupResponse.fromJson(data as Map<String, dynamic>);
   }
 

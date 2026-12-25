@@ -33,9 +33,9 @@ public class QrLoginController(QrLoginService qrLoginService) : BaseApiControlle
 
     [HttpPost("Requests/{userCode}/Approve")]
     [Authorize]
-    public async Task ApproveAsync(string userCode)
+    public async Task ApproveAsync(string userCode, [FromBody] ConfirmPasswordRequest request)
     {
-        await _qrLoginService.ApproveAsync(GetUserId(), userCode);
+        await _qrLoginService.ApproveAsync(GetUserId(), userCode, request.Password);
     }
 
     [HttpPost("Requests/{userCode}/Deny")]

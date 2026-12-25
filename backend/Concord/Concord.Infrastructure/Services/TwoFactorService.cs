@@ -53,12 +53,14 @@ public class TwoFactorService(
         };
     }
 
-    public async Task<TwoFactorSetupResponse> StartSetupAsync(Guid userId)
+    public async Task<TwoFactorSetupResponse> StartSetupAsync(Guid userId, string? password)
     {
         var user = await GetUserAsync(userId);
 
         if (user.TwoFactorEnabled)
             throw new TwoFactorAlreadyEnabledException();
+
+        PasswordHasher.EnsureCurrentPassword(user, password);
 
         var secretBytes = RandomNumberGenerator.GetBytes(SecretBytes);
         var secret = Base32Encoding.ToString(secretBytes).TrimEnd('=');
@@ -109,10 +111,7 @@ public class TwoFactorService(
         if (!user.TwoFactorEnabled)
             throw new TwoFactorNotEnabledException();
 
-        if (string.IsNullOrWhiteSpace(request.Password) ||
-            string.IsNullOrWhiteSpace(user.Password) ||
-            !PasswordHasher.VerifyHashedPassword(user.Password, request.Password))
-            throw new InvalidCurrentPasswordException();
+        PasswordHasher.EnsureCurrentPassword(user, request.Password);
 
         if (!await VerifyCodeOrRecoveryAsync(user, request.Code))
             throw new InvalidTwoFactorCodeException();
@@ -137,10 +136,7 @@ public class TwoFactorService(
         if (!user.TwoFactorEnabled)
             throw new TwoFactorNotEnabledException();
 
-        if (string.IsNullOrWhiteSpace(password) ||
-            string.IsNullOrWhiteSpace(user.Password) ||
-            !PasswordHasher.VerifyHashedPassword(user.Password, password))
-            throw new InvalidCurrentPasswordException();
+        PasswordHasher.EnsureCurrentPassword(user, password);
 
         var codes = await ReplaceRecoveryCodesAsync(userId);
 

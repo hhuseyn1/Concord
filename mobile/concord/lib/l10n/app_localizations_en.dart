@@ -982,6 +982,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get regenerateButton => 'Regenerate';
 
   @override
+  String get twoFactorSetupPasswordDescription =>
+      'Enter your password to start setting up your authenticator app.';
+
+  @override
   String get errorRegenerateCodesFailed =>
       'Could not regenerate recovery codes.';
 

@@ -69,6 +69,10 @@ export function TwoFactorSection() {
   const [recoveryCodes, setRecoveryCodes] = useState(null)
   const [setupError, setSetupError] = useState('')
 
+  const [startOpen, setStartOpen] = useState(false)
+  const [startPassword, setStartPassword] = useState('')
+  const [startError, setStartError] = useState('')
+
   const [disableOpen, setDisableOpen] = useState(false)
   const [disablePassword, setDisablePassword] = useState('')
   const [disableCode, setDisableCode] = useState('')
@@ -84,12 +88,19 @@ export function TwoFactorSection() {
     setSetupError('')
   }
 
+  function handleStartOpenChange(open) {
+    setStartOpen(open)
+    setStartPassword('')
+    setStartError('')
+  }
+
   async function handleStartSetup() {
-    setSetupError('')
+    setStartError('')
     try {
-      setSetup(await startSetupMutation.mutateAsync())
+      setSetup(await startSetupMutation.mutateAsync(startPassword))
+      handleStartOpenChange(false)
     } catch (error) {
-      toast({ variant: 'danger', title: mapTwoFactorSetupError(error) })
+      setStartError(mapTwoFactorSetupError(error))
     }
   }
 
@@ -158,8 +169,7 @@ export function TwoFactorSection() {
 
       {!status?.Enabled && !setup && (
         <div>
-          <Button size="sm" onClick={handleStartSetup} disabled={startSetupMutation.isPending}>
-            {startSetupMutation.isPending && <Spinner size="sm" />}
+          <Button size="sm" onClick={() => handleStartOpenChange(true)}>
             {t('twoFactor.enable')}
           </Button>
         </div>
@@ -221,6 +231,46 @@ export function TwoFactorSection() {
         description={t('twoFactor.recoveryDescription')}
       >
         {recoveryCodes && <RecoveryCodesPanel codes={recoveryCodes} onDone={() => setRecoveryCodes(null)} />}
+      </Modal>
+
+      <Modal
+        open={startOpen}
+        onOpenChange={handleStartOpenChange}
+        title={t('twoFactor.enable')}
+        description={t('twoFactor.setupPasswordDescription')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => handleStartOpenChange(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="twofactor-start-form"
+              disabled={startSetupMutation.isPending || startPassword.length === 0}
+            >
+              {startSetupMutation.isPending && <Spinner size="sm" />}
+              {t('twoFactor.confirm')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="twofactor-start-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            handleStartSetup()
+          }}
+          noValidate
+        >
+          <FormField label={t('twoFactor.password')} error={startError} htmlFor="twofactor-start-password">
+            <PasswordInput
+              id="twofactor-start-password"
+              value={startPassword}
+              onChange={(event) => setStartPassword(event.target.value)}
+              autoComplete="current-password"
+            />
+          </FormField>
+        </form>
       </Modal>
 
       <Modal

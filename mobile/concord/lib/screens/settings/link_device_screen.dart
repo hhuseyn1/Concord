@@ -19,6 +19,7 @@ class LinkDeviceScreen extends ConsumerStatefulWidget {
 
 class _LinkDeviceScreenState extends ConsumerState<LinkDeviceScreen> {
   final _codeController = TextEditingController();
+  final _passwordController = TextEditingController();
   MobileScannerController? _scannerController;
 
   bool _showManualEntry = false;
@@ -39,6 +40,7 @@ class _LinkDeviceScreenState extends ConsumerState<LinkDeviceScreen> {
   @override
   void dispose() {
     _codeController.dispose();
+    _passwordController.dispose();
     _scannerController?.dispose();
     super.dispose();
   }
@@ -104,19 +106,27 @@ class _LinkDeviceScreenState extends ConsumerState<LinkDeviceScreen> {
     final l10n = AppLocalizations.of(context);
     final request = _request;
     if (request == null) return;
+    if (_passwordController.text.isEmpty) {
+      setState(() => _error = l10n.enterPasswordMessage);
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
     });
     try {
-      await _qrLoginService.approve(request.userCode);
+      await _qrLoginService.approve(request.userCode, password: _passwordController.text);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.deviceApprovedSnackbar)));
       Navigator.of(context).pop();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.message.isNotEmpty ? e.message : l10n.errorApproveDeviceFailed;
+        _error = e.isValidationError
+            ? l10n.deleteAccountIncorrectPasswordError
+            : e.isRateLimited
+            ? l10n.errorTooManyAttempts
+            : (e.message.isNotEmpty ? e.message : l10n.errorApproveDeviceFailed);
         _submitting = false;
       });
     }
@@ -150,6 +160,7 @@ class _LinkDeviceScreenState extends ConsumerState<LinkDeviceScreen> {
       _error = null;
       _scanPaused = false;
       _codeController.clear();
+      _passwordController.clear();
     });
   }
 
@@ -287,8 +298,7 @@ class _LinkDeviceScreenState extends ConsumerState<LinkDeviceScreen> {
     final deviceLabel = request.deviceLabel?.isNotEmpty == true ? request.deviceLabel! : l10n.unknownDeviceLabel;
     final browserOs = [request.browser, request.os].where((p) => p != null && p.isNotEmpty).join(' · ');
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ListView(
       children: [
         Container(
           padding: const EdgeInsets.all(ConcordSpacing.md),
@@ -330,6 +340,17 @@ class _LinkDeviceScreenState extends ConsumerState<LinkDeviceScreen> {
             l10n.approveDeviceWarning,
             style: TextStyle(color: colors.warning, fontSize: type.size(13)),
           ),
+        ),
+        const SizedBox(height: ConcordSpacing.md),
+        ConcordTextField(
+          controller: _passwordController,
+          label: l10n.passwordLabel,
+          obscureText: true,
+          required: true,
+          enabled: !_submitting,
+          textInputAction: TextInputAction.done,
+          autofillHints: const [AutofillHints.password],
+          onSubmitted: (_) => _approve(),
         ),
         if (_error != null) ...[
           const SizedBox(height: ConcordSpacing.md),

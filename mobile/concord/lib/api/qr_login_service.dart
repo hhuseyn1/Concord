@@ -11,8 +11,11 @@ class QrLoginService {
     return QrLoginRequestInfoResponse.fromJson(data as Map<String, dynamic>);
   }
 
-  Future<void> approve(String userCode) {
-    return _client.post('/QrLogin/Requests/${Uri.encodeComponent(userCode)}/Approve');
+  Future<void> approve(String userCode, {required String password}) {
+    return _client.post(
+      '/QrLogin/Requests/${Uri.encodeComponent(userCode)}/Approve',
+      body: {'Password': password},
+    );
   }
 
   Future<void> deny(String userCode) {

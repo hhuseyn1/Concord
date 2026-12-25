@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using Concord.Domain.Entities;
+using Concord.Domain.Exceptions;
 using Microsoft.AspNetCore.Cryptography.KeyDerivation;
 
 namespace Concord.Infrastructure.Services;
@@ -56,6 +58,14 @@ public static class PasswordHasher
             0x01 => VerifyV1(password, decoded),
             _ => false
         };
+    }
+
+    public static void EnsureCurrentPassword(User user, string? password)
+    {
+        if (string.IsNullOrWhiteSpace(password) ||
+            string.IsNullOrWhiteSpace(user.Password) ||
+            !VerifyHashedPassword(user.Password, password))
+            throw new InvalidCurrentPasswordException();
     }
 
     public static bool NeedsRehash(string hashedPassword)

@@ -97,7 +97,7 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.isUnauthorized
+        _error = e.isValidationError
             ? l10n.deleteAccountIncorrectPasswordError
             : (e.message.isNotEmpty ? e.message : l10n.deleteAccountFailedError);
         _submitting = false;
