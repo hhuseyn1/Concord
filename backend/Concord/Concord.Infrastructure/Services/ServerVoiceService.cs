@@ -7,14 +7,22 @@ using Microsoft.Extensions.Logging;
 namespace Concord.Infrastructure.Services;
 
 /// <summary>Applies membership and moderation changes to people already in a server's voice channels.</summary>
-public class ServerVoiceService(ApplicationDbContext context, RoomServiceClient roomServiceClient, ILogger<ServerVoiceService> logger)
+public class ServerVoiceService(
+    ApplicationDbContext context,
+    PermissionService permissionService,
+    RoomServiceClient roomServiceClient,
+    ILogger<ServerVoiceService> logger)
 {
     private readonly ApplicationDbContext _context = context;
+    private readonly PermissionService _permissionService = permissionService;
     private readonly RoomServiceClient _roomServiceClient = roomServiceClient;
     private readonly ILogger<ServerVoiceService> _logger = logger;
 
-    public async Task SetCanPublishAsync(Guid serverId, Guid userId, bool canPublish)
+    /// <summary>Lets the user speak in the server's live calls, or not, according to their role, mute and timeout.</summary>
+    public async Task ApplySpeakPermissionAsync(Guid serverId, Guid userId)
     {
+        var canPublish = (await _permissionService.ResolveAsync(userId, serverId)).Has(ServerPermission.Speak);
+
         foreach (var room in await GetLiveVoiceRoomsAsync(serverId))
         {
             try

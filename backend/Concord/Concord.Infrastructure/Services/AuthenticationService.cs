@@ -67,8 +67,7 @@ public class AuthenticationService(
         if (user is null || IsBlockedFromLoggingIn(user))
             throw new UnauthorizedAccessException();
 
-        if (user.LockoutEnd.HasValue && user.LockoutEnd > DateTime.UtcNow)
-            throw new UserLockoutException(user.Id);
+        EnsureNotLockedOut(user);
 
         if (string.IsNullOrWhiteSpace(user.Password))
             throw new UnauthorizedAccessException();
@@ -90,8 +89,10 @@ public class AuthenticationService(
             throw new UnauthorizedAccessException();
         }
 
-        user.FailedLoginAttempts = 0;
-        user.LockoutEnd = null;
+        // With 2FA on, only a correct code clears the count. Otherwise someone who knows the password
+        // could log in again after every few wrong codes and never be locked out.
+        if (!user.TwoFactorEnabled)
+            user.FailedLoginAttempts = 0;
 
         if (PasswordHasher.NeedsRehash(user.Password))
             user.Password = PasswordHasher.HashPassword(request.Password!);
@@ -134,8 +135,7 @@ public class AuthenticationService(
         if (user is null || IsBlockedFromLoggingIn(user) || !user.TwoFactorEnabled)
             throw new UnauthorizedAccessException();
 
-        if (user.LockoutEnd.HasValue && user.LockoutEnd > DateTime.UtcNow)
-            throw new UserLockoutException(user.Id);
+        EnsureNotLockedOut(user);
 
         if (!user.EmailConfirmed)
             throw new EmailNotConfirmedException();
@@ -164,6 +164,19 @@ public class AuthenticationService(
         var rememberMe = principal.FindFirst(TwoFactorRememberMeClaim)?.Value == bool.TrueString;
 
         return await CreateNewSessionAsync(user, rememberMe);
+    }
+
+    private static void EnsureNotLockedOut(User user)
+    {
+        if (user.LockoutEnd is not { } lockoutEnd)
+            return;
+
+        if (lockoutEnd > DateTime.UtcNow)
+            throw new UserLockoutException(user.Id);
+
+        // Start counting afresh, or the next wrong password would lock the account again.
+        user.LockoutEnd = null;
+        user.FailedLoginAttempts = 0;
     }
 
     private string CreateTwoFactorToken(User user, bool rememberMe)
@@ -547,8 +560,12 @@ public class AuthenticationService(
         return new UsernameAvailabilityResponse { Available = !usernameExists };
     }
 
+    /// <summary>
+    /// Requesting deletion sets both dates to the same value, and logging in cancels it. A different
+    /// Disabled date means an admin disabled the account, which logging in must not undo.
+    /// </summary>
     internal static bool IsBlockedFromLoggingIn(User user) =>
-        user.Disabled.HasValue && user.DeletionRequestedAt is null;
+        user.Disabled.HasValue && user.Disabled != user.DeletionRequestedAt;
 
     internal async Task<TokenResponse> CreateNewSessionAsync(User user, bool rememberMe)
     {

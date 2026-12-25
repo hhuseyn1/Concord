@@ -160,7 +160,7 @@ public class ModerationService(
 
         await _context.SaveChangesAsync();
 
-        await _serverVoiceService.SetCanPublishAsync(serverId, targetUserId, canPublish: !muted);
+        await _serverVoiceService.ApplySpeakPermissionAsync(serverId, targetUserId);
 
         await _realtimeNotifier.ServerModerationChangedAsync(serverId, targetUserId);
 
@@ -193,7 +193,7 @@ public class ModerationService(
 
         await _context.SaveChangesAsync();
 
-        await _serverVoiceService.SetCanPublishAsync(serverId, targetUserId, canPublish: false);
+        await _serverVoiceService.ApplySpeakPermissionAsync(serverId, targetUserId);
 
         await _realtimeNotifier.ServerModerationChangedAsync(serverId, targetUserId);
 
@@ -220,7 +220,7 @@ public class ModerationService(
 
         await _context.SaveChangesAsync();
 
-        await _serverVoiceService.SetCanPublishAsync(serverId, targetUserId, canPublish: !member.IsMuted);
+        await _serverVoiceService.ApplySpeakPermissionAsync(serverId, targetUserId);
 
         await _realtimeNotifier.ServerModerationChangedAsync(serverId, targetUserId);
 

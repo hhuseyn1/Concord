@@ -7,10 +7,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Concord.Infrastructure.Services;
 
-public class GlobalSearchService(ApplicationDbContext context, FriendsService friendsService)
+public class GlobalSearchService(ApplicationDbContext context, FriendsService friendsService, PermissionService permissionService)
 {
     private readonly ApplicationDbContext _context = context;
     private readonly FriendsService _friendsService = friendsService;
+    private readonly PermissionService _permissionService = permissionService;
 
     public async Task<PagedResult<GlobalSearchResultResponse>> SearchAsync(Guid currentUserId, GlobalSearchRequest request)
     {
@@ -22,9 +23,11 @@ public class GlobalSearchService(ApplicationDbContext context, FriendsService fr
 
         var fetchLimit = page * pageSize;
 
-        var myChannelIds = await _context.ServerMembers
-            .Where(member => member.UserId == currentUserId)
-            .Join(_context.Channels, member => member.ServerId, channel => channel.ServerId, (member, channel) => channel.Id)
+        var viewableServerIds = await _permissionService.GetViewableServerIdsAsync(currentUserId);
+
+        var myChannelIds = await _context.Channels
+            .Where(channel => viewableServerIds.Contains(channel.ServerId))
+            .Select(channel => channel.Id)
             .ToListAsync();
 
         var myConversationIds = await _context.Conversations

@@ -12,12 +12,14 @@ namespace Concord.Infrastructure.Services;
 public class DirectCallsService(
     ApplicationDbContext context,
     DirectMessagesService directMessagesService,
+    FriendsService friendsService,
     NotificationsService notificationsService,
     IDirectCallsRealtimeNotifier realtimeNotifier,
     INotificationsRealtimeNotifier notificationsRealtimeNotifier)
 {
     private readonly ApplicationDbContext _context = context;
     private readonly DirectMessagesService _directMessagesService = directMessagesService;
+    private readonly FriendsService _friendsService = friendsService;
     private readonly NotificationsService _notificationsService = notificationsService;
     private readonly IDirectCallsRealtimeNotifier _realtimeNotifier = realtimeNotifier;
     private readonly INotificationsRealtimeNotifier _notificationsRealtimeNotifier = notificationsRealtimeNotifier;
@@ -27,6 +29,9 @@ public class DirectCallsService(
         var conversation = await _directMessagesService.AssertConversationAccessAsync(callerId, conversationId);
 
         var calleeId = conversation.UserAId == callerId ? conversation.UserBId : conversation.UserAId;
+
+        if (await _friendsService.AreBlockedAsync(callerId, calleeId))
+            throw new UserBlockedException();
 
         var call = new Call
         {
@@ -56,6 +61,9 @@ public class DirectCallsService(
 
         if (call.Status != CallStatus.Ringing)
             throw new CallAlreadyAnsweredException();
+
+        if (await _friendsService.AreBlockedAsync(call.InitiatorId, call.CalleeId))
+            throw new UserBlockedException();
 
         call.Status = CallStatus.Accepted;
         call.AnsweredAt = DateTime.UtcNow;

@@ -19,6 +19,8 @@ public class VoiceService(
     ApplicationDbContext context,
     ChannelsService channelsService,
     DirectMessagesService directMessagesService,
+    FriendsService friendsService,
+    ServerVoiceService serverVoiceService,
     PermissionService permissionService,
     RoomServiceClient roomServiceClient,
     IOptions<LiveKitSettings> liveKitOptions,
@@ -35,6 +37,8 @@ public class VoiceService(
     private readonly ApplicationDbContext _context = context;
     private readonly ChannelsService _channelsService = channelsService;
     private readonly DirectMessagesService _directMessagesService = directMessagesService;
+    private readonly FriendsService _friendsService = friendsService;
+    private readonly ServerVoiceService _serverVoiceService = serverVoiceService;
     private readonly PermissionService _permissionService = permissionService;
     private readonly RoomServiceClient _roomServiceClient = roomServiceClient;
     private readonly LiveKitSettings _liveKitSettings = liveKitOptions.Value;
@@ -64,7 +68,10 @@ public class VoiceService(
 
     public async Task<VoiceTokenResponse> GenerateDirectCallTokenAsync(Guid userId, Guid conversationId)
     {
-        await _directMessagesService.AssertConversationAccessAsync(userId, conversationId);
+        var conversation = await _directMessagesService.AssertConversationAccessAsync(userId, conversationId);
+
+        if (await _friendsService.AreBlockedAsync(conversation.UserAId, conversation.UserBId))
+            throw new UserBlockedException();
 
         var hasAcceptedCall = await _context.Calls.AnyAsync(call =>
             call.ConversationId == conversationId && call.Status == CallStatus.Accepted);
@@ -130,7 +137,7 @@ public class VoiceService(
         switch (webhookEvent.Event)
         {
             case "participant_joined":
-                if (!await CanConnectAsync(userId, channelId))
+                if (await GetConnectableChannelAsync(userId, channelId) is not { } channel)
                 {
                     await _roomServiceClient.RemoveParticipant(new RoomParticipantIdentity
                     {
@@ -139,6 +146,9 @@ public class VoiceService(
                     });
                     break;
                 }
+
+                // The token may date from before a mute or timeout.
+                await _serverVoiceService.ApplySpeakPermissionAsync(channel.ServerId, userId);
 
                 await _realtimeNotifier.VoiceParticipantJoinedAsync(channelId, userId);
                 break;
@@ -155,16 +165,15 @@ public class VoiceService(
     /// A voice token stays valid after its owner is removed from the server, so access is checked again
     /// when they join.
     /// </summary>
-    private async Task<bool> CanConnectAsync(Guid userId, Guid channelId)
+    private async Task<Channel?> GetConnectableChannelAsync(Guid userId, Guid channelId)
     {
         try
         {
-            await _channelsService.AssertChannelPermissionAsync(userId, channelId, ServerPermission.Connect);
-            return true;
+            return await _channelsService.AssertChannelPermissionAsync(userId, channelId, ServerPermission.Connect);
         }
         catch (Exception ex) when (ex is ForbiddenException or ChannelNotFoundException)
         {
-            return false;
+            return null;
         }
     }
 

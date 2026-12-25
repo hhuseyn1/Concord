@@ -44,13 +44,17 @@ public static class AuthConfig
                  {
                      var sidValue = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sid)?.Value;
 
-                     if (string.IsNullOrEmpty(sidValue) || !Guid.TryParse(sidValue, out var sessionId))
+                     if (!Guid.TryParse(sidValue, out var sessionId))
+                     {
+                         context.Fail("Session ID missing");
                          return;
+                     }
 
                      var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
                      var session = await db.Sessions.AsNoTracking()
                          .Where(session => session.Id == sessionId)
-                         .Select(session => new { session.AccessTokenId })
+                         .Join(db.Users, session => session.UserId, user => user.Id,
+                             (session, user) => new { session.AccessTokenId, session.UserId, user.Role })
                          .FirstOrDefaultAsync();
 
                      if (session is null)
@@ -68,6 +72,14 @@ public static class AuthConfig
                          var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Concord.Auth");
                          logger.LogWarning("Rejected request: access token for session {SessionId} has been rotated out", sessionId);
                          context.Fail("Access token rotated");
+                         return;
+                     }
+
+                     // The role in the token goes stale when an admin changes it; refreshing issues a new one.
+                     if (context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value != session.UserId.ToString() ||
+                         context.Principal?.FindFirst("role")?.Value != session.Role.ToString())
+                     {
+                         context.Fail("Token does not match its session");
                      }
                  }
              };

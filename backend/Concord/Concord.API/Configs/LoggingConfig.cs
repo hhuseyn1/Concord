@@ -3,6 +3,7 @@ using Concord.Infrastructure.Settings;
 using Elastic.Ingest.Elasticsearch.DataStreams;
 using Elastic.Serilog.Sinks;
 using Serilog;
+using Serilog.Events;
 
 namespace Concord.API.Configs;
 
@@ -16,6 +17,8 @@ public static class LoggingConfig
             throw new MissingSettingException(nameof(appSettings.ElasticsearchBaseAddress));
 
         Log.Logger = new LoggerConfiguration()
+            // ASP.NET Core logs each request's full URL at Information, and hub and QR login URLs carry tokens.
+            .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
             .Enrich.FromLogContext()
             .WriteTo.Console()
             .WriteTo.Elasticsearch([new Uri(appSettings.ElasticsearchBaseAddress)],
