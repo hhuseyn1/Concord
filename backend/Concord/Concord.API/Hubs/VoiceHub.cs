@@ -20,6 +20,17 @@ public class VoiceHub(ChannelsService channelsService) : Hub
             await _channelsService.AssertChannelMemberAsync(userId, channelId);
 
             await Groups.AddToGroupAsync(Context.ConnectionId, $"Channel:{channelId}");
+
+            // Access may have been revoked between the check and the join.
+            try
+            {
+                await _channelsService.AssertChannelMemberAsync(userId, channelId);
+            }
+            catch
+            {
+                await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"Channel:{channelId}");
+                throw;
+            }
         }
         catch (Exception ex)
         {

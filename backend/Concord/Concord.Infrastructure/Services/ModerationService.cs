@@ -18,6 +18,7 @@ public class ModerationService(
     PermissionService permissionService,
     RoomServiceClient roomServiceClient,
     IServersRealtimeNotifier realtimeNotifier,
+    IRealtimeAccessRevoker realtimeAccessRevoker,
     IAuditLogService auditLogService,
     ILogger<ModerationService> logger)
 {
@@ -30,6 +31,7 @@ public class ModerationService(
     private readonly PermissionService _permissionService = permissionService;
     private readonly RoomServiceClient _roomServiceClient = roomServiceClient;
     private readonly IServersRealtimeNotifier _realtimeNotifier = realtimeNotifier;
+    private readonly IRealtimeAccessRevoker _realtimeAccessRevoker = realtimeAccessRevoker;
     private readonly IAuditLogService _auditLogService = auditLogService;
     private readonly ILogger<ModerationService> _logger = logger;
 
@@ -87,6 +89,7 @@ public class ModerationService(
 
         await _context.SaveChangesAsync();
 
+        await _realtimeAccessRevoker.RevokeServerAccessAsync(targetUserId, serverId);
         await DisconnectFromServerVoiceAsync(serverId, targetUserId);
 
         await _realtimeNotifier.ServerMemberLeftAsync(serverId, targetUserId);

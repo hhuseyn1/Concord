@@ -14,6 +14,12 @@ public static class RealtimeConfig
         services.AddScoped<IVoiceRealtimeNotifier, SignalRVoiceNotifier>();
         services.AddScoped<INotificationsRealtimeNotifier, SignalRNotificationsNotifier>();
 
+        services.AddSingleton<HubConnectionTracker>();
+        services.AddSingleton<ConnectionTrackingHubFilter>();
+        services.AddSingleton<SignalRAccessRevoker>();
+        services.AddSingleton<IRealtimeAccessRevoker>(sp => sp.GetRequiredService<SignalRAccessRevoker>());
+        services.AddHostedService(sp => sp.GetRequiredService<SignalRAccessRevoker>());
+
         return services;
     }
 }

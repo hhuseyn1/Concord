@@ -1,6 +1,7 @@
 using Concord.Application.Auditing;
 using Concord.Application.Enums;
 using Concord.Application.Models;
+using Concord.Application.Realtime;
 using Concord.Domain.Enums;
 using Concord.Domain.Exceptions;
 using Concord.Infrastructure.Context;
@@ -10,10 +11,15 @@ using Microsoft.Extensions.Logging;
 
 namespace Concord.Infrastructure.Services;
 
-public class AdminService(ApplicationDbContext context, IAuditLogService auditLogService, ILogger<AdminService> logger)
+public class AdminService(
+    ApplicationDbContext context,
+    IAuditLogService auditLogService,
+    IRealtimeAccessRevoker realtimeAccessRevoker,
+    ILogger<AdminService> logger)
 {
     private readonly ApplicationDbContext _context = context;
     private readonly IAuditLogService _auditLogService = auditLogService;
+    private readonly IRealtimeAccessRevoker _realtimeAccessRevoker = realtimeAccessRevoker;
     private readonly ILogger<AdminService> _logger = logger;
 
     public async Task<AdminOverviewResponse> GetOverviewAsync()
@@ -202,6 +208,8 @@ public class AdminService(ApplicationDbContext context, IAuditLogService auditLo
         await _context.Sessions.Where(session => session.UserId == targetUserId).ExecuteDeleteAsync();
 
         await _context.SaveChangesAsync();
+
+        await _realtimeAccessRevoker.DisconnectUserAsync(targetUserId);
 
         _logger.LogWarning("User {TargetUserId} disabled by admin {AdminUserId}", targetUserId, currentUserId);
 

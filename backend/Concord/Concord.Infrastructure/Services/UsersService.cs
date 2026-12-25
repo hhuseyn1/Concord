@@ -53,7 +53,9 @@ public class UsersService(
         if (!UsernamePolicy.IsValid(request.Username))
             throw new ParameterValidationException(nameof(request.Username));
 
-        if (!string.IsNullOrWhiteSpace(request.AvatarUrl) && !_filesService.IsOwnUploadUrl(request.AvatarUrl))
+        if (!string.IsNullOrWhiteSpace(request.AvatarUrl) &&
+            request.AvatarUrl != user.AvatarUrl &&
+            !await _filesService.IsOwnUploadAsync(currentUserId, request.AvatarUrl, UploadPurpose.Avatar))
             throw new ParameterValidationException(nameof(request.AvatarUrl));
 
         await ValidateUsernameUniqueAsync(currentUserId, request.Username);

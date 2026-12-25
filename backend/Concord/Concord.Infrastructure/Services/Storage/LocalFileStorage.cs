@@ -31,9 +31,10 @@ public class LocalFileStorage(IWebHostEnvironment environment) : IFileStorage
         try
         {
             var relativePath = url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-            var fullPath = Path.Combine(_environment.WebRootPath, relativePath);
+            var uploadsRoot = Path.GetFullPath(Path.Combine(_environment.WebRootPath, "uploads")) + Path.DirectorySeparatorChar;
+            var fullPath = Path.GetFullPath(Path.Combine(_environment.WebRootPath, relativePath));
 
-            if (File.Exists(fullPath))
+            if (fullPath.StartsWith(uploadsRoot, StringComparison.Ordinal) && File.Exists(fullPath))
                 File.Delete(fullPath);
         }
         catch
