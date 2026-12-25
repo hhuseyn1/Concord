@@ -13,6 +13,7 @@ public static class RealtimeConfig
         services.AddScoped<IDirectCallsRealtimeNotifier, SignalRDirectCallsNotifier>();
         services.AddScoped<IVoiceRealtimeNotifier, SignalRVoiceNotifier>();
         services.AddScoped<INotificationsRealtimeNotifier, SignalRNotificationsNotifier>();
+        services.AddScoped<IPresenceRealtimeNotifier, SignalRPresenceNotifier>();
 
         services.AddSingleton<HubConnectionTracker>();
         services.AddSingleton<ConnectionTrackingHubFilter>();

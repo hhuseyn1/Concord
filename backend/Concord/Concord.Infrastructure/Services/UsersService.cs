@@ -1,5 +1,6 @@
 using Concord.Application.Enums;
 using Concord.Application.Models;
+using Concord.Application.Realtime;
 using Concord.Domain.Exceptions;
 using Concord.Infrastructure.Context;
 using Concord.Infrastructure.Extensions;
@@ -10,13 +11,15 @@ namespace Concord.Infrastructure.Services;
 public class UsersService(
     ApplicationDbContext context,
     FilesService filesService,
-    PresenceService presenceService,
+    PresenceVisibilityService presenceVisibilityService,
+    IPresenceRealtimeNotifier presenceRealtimeNotifier,
     FriendsService friendsService,
     AuthenticationService authenticationService)
 {
     private readonly ApplicationDbContext _context = context;
     private readonly FilesService _filesService = filesService;
-    private readonly PresenceService _presenceService = presenceService;
+    private readonly PresenceVisibilityService _presenceVisibilityService = presenceVisibilityService;
+    private readonly IPresenceRealtimeNotifier _presenceRealtimeNotifier = presenceRealtimeNotifier;
     private readonly FriendsService _friendsService = friendsService;
     private readonly AuthenticationService _authenticationService = authenticationService;
 
@@ -83,9 +86,9 @@ public class UsersService(
         if (user is null || user.Disabled.HasValue)
             throw new UserNotFoundException(userId);
 
-        var canViewPresence = await _presenceService.CanViewPresenceAsync(currentUserId, userId);
+        var viewableUserIds = await _presenceVisibilityService.GetViewableUserIdsAsync(currentUserId, [userId]);
 
-        var presence = canViewPresence
+        var presence = viewableUserIds.Contains(userId)
             ? await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == userId)
             : null;
 
@@ -130,7 +133,7 @@ public class UsersService(
             .Where(presence => userIds.Contains(presence.UserId))
             .ToDictionaryAsync(presence => presence.UserId);
 
-        var viewablePresenceUserIds = await _presenceService.GetViewablePresenceUserIdsAsync(currentUserId, userIds);
+        var viewablePresenceUserIds = await _presenceVisibilityService.GetViewableUserIdsAsync(currentUserId, userIds);
 
         var friendIds = (await _friendsService.GetFriendUserIdsAsync(currentUserId)).ToHashSet();
         var outgoingRequestIds = await _friendsService.GetOutgoingPendingRequestIdsAsync(currentUserId, userIds);
@@ -197,12 +200,35 @@ public class UsersService(
 
         user.FriendRequestPrivacy = request.FriendRequestPrivacy;
         user.DirectMessagePrivacy = request.DirectMessagePrivacy;
-        user.ActivityVisibility = request.ActivityVisibility;
         user.ReadReceiptsEnabled = request.ReadReceiptsEnabled;
 
-        await _context.SaveChangesAsync();
+        if (user.ActivityVisibility == request.ActivityVisibility)
+        {
+            await _context.SaveChangesAsync();
+        }
+        else
+        {
+            var previousAudience = await _presenceVisibilityService.GetAudienceAsync(currentUserId);
+
+            user.ActivityVisibility = request.ActivityVisibility;
+            await _context.SaveChangesAsync();
+
+            await NotifyAudienceChangedAsync(currentUserId, previousAudience);
+        }
 
         return await GetMyProfileAsync(currentUserId);
+    }
+
+    private async Task NotifyAudienceChangedAsync(Guid userId, List<Guid> previousAudience)
+    {
+        var audience = await _presenceVisibilityService.GetAudienceAsync(userId);
+        var presence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == userId);
+        var visibleStatus = PresenceService.ToVisibleStatus(presence?.Status ?? PresenceStatus.Offline);
+
+        await _presenceRealtimeNotifier.PresenceChangedAsync(
+            previousAudience.Except(audience).ToList(), userId, PresenceStatus.Offline, null);
+        await _presenceRealtimeNotifier.PresenceChangedAsync(
+            audience.Except(previousAudience).ToList(), userId, visibleStatus, presence?.LastSeenAt);
     }
 
     public async Task<MyProfileResponse> UpdateMyCustomStatusAsync(Guid currentUserId, UpdateCustomStatusRequest request)

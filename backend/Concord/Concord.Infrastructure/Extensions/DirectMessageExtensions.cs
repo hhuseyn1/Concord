@@ -8,13 +8,12 @@ public static class DirectMessageExtensions
     public static DirectMessageResponse MapToResponse(
         this DirectMessage message,
         User sender,
-        UserPresence? presence,
         List<ReactionSummaryResponse>? reactions = null,
         List<Guid>? mentionedUserIds = null) => new()
     {
         Id = message.Id,
         ConversationId = message.ConversationId,
-        Sender = sender.MapToPublicModel(presence),
+        Sender = sender.MapToPublicModel(),
         Content = message.Content,
         Created = message.Created,
         EditedAtUtc = message.EditedAtUtc,

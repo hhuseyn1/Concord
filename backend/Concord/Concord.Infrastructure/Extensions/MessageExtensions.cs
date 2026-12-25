@@ -8,13 +8,12 @@ public static class MessageExtensions
     public static MessageResponse MapToResponse(
         this Message message,
         User sender,
-        UserPresence? presence,
         List<ReactionSummaryResponse>? reactions = null,
         List<Guid>? mentionedUserIds = null) => new()
     {
         Id = message.Id,
         ChannelId = message.ChannelId,
-        Sender = sender.MapToPublicModel(presence),
+        Sender = sender.MapToPublicModel(),
         Content = message.Content,
         Created = message.Created,
         EditedAtUtc = message.EditedAtUtc,

@@ -13,6 +13,7 @@ namespace Concord.Infrastructure.Services;
 public class DirectMessagesService(
     ApplicationDbContext context,
     FriendsService friendsService,
+    PresenceVisibilityService presenceVisibilityService,
     FilesService filesService,
     NotificationsService notificationsService,
     StarsService starsService,
@@ -24,6 +25,7 @@ public class DirectMessagesService(
 
     private readonly ApplicationDbContext _context = context;
     private readonly FriendsService _friendsService = friendsService;
+    private readonly PresenceVisibilityService _presenceVisibilityService = presenceVisibilityService;
     private readonly FilesService _filesService = filesService;
     private readonly NotificationsService _notificationsService = notificationsService;
     private readonly StarsService _starsService = starsService;
@@ -70,7 +72,10 @@ public class DirectMessagesService(
 
         var conversation = await GetOrCreateConversationEntityAsync(currentUserId, targetUserId);
 
-        var presence = await _context.UserPresences.FirstOrDefaultAsync(p => p.UserId == targetUserId);
+        var viewableIds = await _presenceVisibilityService.GetViewableUserIdsAsync(currentUserId, [targetUserId]);
+        var presence = viewableIds.Contains(targetUserId)
+            ? await _context.UserPresences.FirstOrDefaultAsync(p => p.UserId == targetUserId)
+            : null;
         var otherUserResponse = targetUser.MapToPublicModel(presence);
 
         var lastMessage = await GetLastVisibleMessageResponseAsync(currentUserId, conversation.Id);
@@ -108,7 +113,7 @@ public class DirectMessagesService(
             .Where(presence => otherUserIds.Contains(presence.UserId))
             .ToDictionaryAsync(presence => presence.UserId);
 
-        var blockedIds = await _friendsService.GetBlockedUserIdsAsync(currentUserId, otherUserIds);
+        var viewableIds = await _presenceVisibilityService.GetViewableUserIdsAsync(currentUserId, otherUserIds);
 
         var items = new List<ConversationResponse>();
 
@@ -119,7 +124,7 @@ public class DirectMessagesService(
             if (!usersById.TryGetValue(otherUserId, out var otherUser))
                 continue;
 
-            var otherUserPresence = blockedIds.Contains(otherUserId) ? null : presencesById.GetValueOrDefault(otherUserId);
+            var otherUserPresence = viewableIds.Contains(otherUserId) ? presencesById.GetValueOrDefault(otherUserId) : null;
             var lastMessage = await GetLastVisibleMessageResponseAsync(currentUserId, conversation.Id);
             var unreadCount = await CountUnreadAsync(currentUserId, conversation);
 
@@ -159,13 +164,6 @@ public class DirectMessagesService(
                 (message, user) => new { Message = message, Sender = user })
             .ToListAsync();
 
-        var senderIds = messages.Select(x => x.Sender.Id).Distinct().ToList();
-
-        var presencesById = await _context.UserPresences
-            .Where(presence => senderIds.Contains(presence.UserId))
-            .ToDictionaryAsync(presence => presence.UserId);
-
-        var blockedSenderIds = await _friendsService.GetBlockedUserIdsAsync(currentUserId, senderIds);
 
         var reactionsByMessage = await GetReactionsByMessageIdsAsync(messages.Select(x => x.Message.Id).ToList());
         var mentionsByMessage = await GetMentionedUserIdsByMessageIdsAsync(messages.Select(x => x.Message.Id).ToList());
@@ -189,7 +187,6 @@ public class DirectMessagesService(
             Items = messages
                 .Select(x => x.Message.MapToResponse(
                     x.Sender,
-                    blockedSenderIds.Contains(x.Sender.Id) ? null : presencesById.GetValueOrDefault(x.Sender.Id),
                     reactionsByMessage.GetValueOrDefault(x.Message.Id, []),
                     mentionsByMessage.GetValueOrDefault(x.Message.Id, [])))
                 .ToList(),
@@ -228,7 +225,6 @@ public class DirectMessagesService(
         if (sender is null)
             throw new UserNotFoundException(currentUserId);
 
-        var senderPresence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == currentUserId);
 
         var message = new DirectMessage
         {
@@ -248,7 +244,7 @@ public class DirectMessagesService(
 
         var mentionedUserIds = await ResolveAndStoreMentionsAsync(conversation, message, request.Content);
 
-        var result = message.MapToResponse(sender, senderPresence, mentionedUserIds: mentionedUserIds);
+        var result = message.MapToResponse(sender, mentionedUserIds: mentionedUserIds);
 
         await _realtimeNotifier.MessageReceivedAsync(conversation.UserAId, conversation.UserBId, result);
 
@@ -343,11 +339,10 @@ public class DirectMessagesService(
         if (sender is null)
             throw new UserNotFoundException(currentUserId);
 
-        var senderPresence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == currentUserId);
         var reactionsByMessage = await GetReactionsByMessageIdsAsync([messageId]);
         var mentionsByMessage = await GetMentionedUserIdsByMessageIdsAsync([messageId]);
 
-        var result = message.MapToResponse(sender, senderPresence, reactionsByMessage.GetValueOrDefault(messageId, []), mentionsByMessage.GetValueOrDefault(messageId, []));
+        var result = message.MapToResponse(sender, reactionsByMessage.GetValueOrDefault(messageId, []), mentionsByMessage.GetValueOrDefault(messageId, []));
 
         await _realtimeNotifier.MessageEditedAsync(conversation.UserAId, conversation.UserBId, result);
 
@@ -387,11 +382,10 @@ public class DirectMessagesService(
         if (sender is null)
             throw new UserNotFoundException(message.SenderId);
 
-        var senderPresence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == message.SenderId);
         var reactionsByMessage = await GetReactionsByMessageIdsAsync([messageId]);
         var mentionsByMessage = await GetMentionedUserIdsByMessageIdsAsync([messageId]);
 
-        var result = message.MapToResponse(sender, senderPresence, reactionsByMessage.GetValueOrDefault(messageId, []), mentionsByMessage.GetValueOrDefault(messageId, []));
+        var result = message.MapToResponse(sender, reactionsByMessage.GetValueOrDefault(messageId, []), mentionsByMessage.GetValueOrDefault(messageId, []));
 
         await _realtimeNotifier.MessageReactionsChangedAsync(conversation.UserAId, conversation.UserBId, result);
 
@@ -501,10 +495,7 @@ public class DirectMessagesService(
         if (sender is null)
             return null;
 
-        var blocked = await _friendsService.AreBlockedAsync(currentUserId, lastMessage.SenderId);
-        var presence = blocked ? null : await _context.UserPresences.FirstOrDefaultAsync(p => p.UserId == lastMessage.SenderId);
-
-        return lastMessage.MapToResponse(sender, presence);
+        return lastMessage.MapToResponse(sender);
     }
 
     private async Task<int> CountUnreadAsync(Guid currentUserId, Conversation conversation)
@@ -564,11 +555,6 @@ public class DirectMessagesService(
                 (message, user) => new { Message = message, Sender = user })
             .ToListAsync();
 
-        var senderIds = messages.Select(x => x.Sender.Id).Distinct().ToList();
-        var blockedSenderIds = await _friendsService.GetBlockedUserIdsAsync(currentUserId, senderIds);
-        var presencesById = await _context.UserPresences
-            .Where(presence => senderIds.Contains(presence.UserId))
-            .ToDictionaryAsync(presence => presence.UserId);
         var reactionsByMessage = await GetReactionsByMessageIdsAsync(messages.Select(x => x.Message.Id).ToList());
 
         return new PagedResult<DirectMessageResponse>
@@ -576,7 +562,6 @@ public class DirectMessagesService(
             Items = messages
                 .Select(x => x.Message.MapToResponse(
                     x.Sender,
-                    blockedSenderIds.Contains(x.Sender.Id) ? null : presencesById.GetValueOrDefault(x.Sender.Id),
                     reactionsByMessage.GetValueOrDefault(x.Message.Id, [])))
                 .ToList(),
             Page = page,
@@ -638,7 +623,6 @@ public class DirectMessagesService(
         return messages
             .Select(x => x.Message.MapToResponse(
                 x.Sender,
-                null,
                 reactionsByMessage.GetValueOrDefault(x.Message.Id, []),
                 mentionsByMessage.GetValueOrDefault(x.Message.Id, [])))
             .ToList();
@@ -679,9 +663,8 @@ public class DirectMessagesService(
 
         await _context.SaveChangesAsync();
 
-        var senderPresence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == currentUserId);
 
-        return message.MapToResponse(sender, senderPresence);
+        return message.MapToResponse(sender);
     }
 
     private async Task<DirectMessageResponse> BuildMessageResponseAsync(DirectMessage message)
@@ -689,10 +672,9 @@ public class DirectMessagesService(
         var sender = await _context.Users.FirstOrDefaultAsync(user => user.Id == message.SenderId)
                      ?? throw new UserNotFoundException(message.SenderId);
 
-        var senderPresence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == message.SenderId);
         var reactionsByMessage = await GetReactionsByMessageIdsAsync([message.Id]);
         var mentionsByMessage = await GetMentionedUserIdsByMessageIdsAsync([message.Id]);
 
-        return message.MapToResponse(sender, senderPresence, reactionsByMessage.GetValueOrDefault(message.Id, []), mentionsByMessage.GetValueOrDefault(message.Id, []));
+        return message.MapToResponse(sender, reactionsByMessage.GetValueOrDefault(message.Id, []), mentionsByMessage.GetValueOrDefault(message.Id, []));
     }
 }

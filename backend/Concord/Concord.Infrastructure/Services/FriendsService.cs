@@ -12,12 +12,12 @@ namespace Concord.Infrastructure.Services;
 public class FriendsService(
     ApplicationDbContext context,
     NotificationsService notificationsService,
-    ServersService serversService,
+    PresenceVisibilityService presenceVisibilityService,
     INotificationsRealtimeNotifier notificationsRealtimeNotifier)
 {
     private readonly ApplicationDbContext _context = context;
     private readonly NotificationsService _notificationsService = notificationsService;
-    private readonly ServersService _serversService = serversService;
+    private readonly PresenceVisibilityService _presenceVisibilityService = presenceVisibilityService;
     private readonly INotificationsRealtimeNotifier _notificationsRealtimeNotifier = notificationsRealtimeNotifier;
 
     public async Task<SendRequestResponse> SendRequestAsync(Guid currentUserId, Guid targetUserId)
@@ -195,7 +195,13 @@ public class FriendsService(
             .Where(presence => otherUserIds.Contains(presence.UserId))
             .ToDictionaryAsync(presence => presence.UserId);
 
-        return requests.Select(x => x.Request.MapToSummary(x.OtherUser, presencesById.GetValueOrDefault(x.OtherUser.Id))).ToList();
+        var viewableUserIds = await _presenceVisibilityService.GetViewableUserIdsAsync(currentUserId, otherUserIds);
+
+        return requests
+            .Select(x => x.Request.MapToSummary(
+                x.OtherUser,
+                viewableUserIds.Contains(x.OtherUser.Id) ? presencesById.GetValueOrDefault(x.OtherUser.Id) : null))
+            .ToList();
     }
 
     public async Task<List<FriendRequestSummary>> GetOutgoingRequestsAsync(Guid currentUserId)
@@ -214,27 +220,13 @@ public class FriendsService(
             .Where(presence => otherUserIds.Contains(presence.UserId))
             .ToDictionaryAsync(presence => presence.UserId);
 
-        var viewableUserIds = await GetViewableAmongCandidatesAsync(currentUserId, otherUserIds);
+        var viewableUserIds = await _presenceVisibilityService.GetViewableUserIdsAsync(currentUserId, otherUserIds);
 
         return requests
             .Select(x => x.Request.MapToSummary(
                 x.OtherUser,
                 viewableUserIds.Contains(x.OtherUser.Id) ? presencesById.GetValueOrDefault(x.OtherUser.Id) : null))
             .ToList();
-    }
-
-    private async Task<HashSet<Guid>> GetViewableAmongCandidatesAsync(Guid viewerId, List<Guid> candidateUserIds)
-    {
-        if (candidateUserIds.Count == 0)
-            return [];
-
-        var friendIds = await GetFriendUserIdsAsync(viewerId);
-        var fellowMemberIds = await _serversService.GetFellowMemberUserIdsAsync(viewerId);
-        var blockedIds = await GetBlockedUserIdsAsync(viewerId, candidateUserIds);
-
-        var relatedIds = friendIds.Concat(fellowMemberIds).ToHashSet();
-
-        return candidateUserIds.Where(id => relatedIds.Contains(id) && !blockedIds.Contains(id)).ToHashSet();
     }
 
     public async Task<PagedResult<PublicProfileResponse>> GetFriendsListAsync(Guid currentUserId, int page, int pageSize)
@@ -263,9 +255,11 @@ public class FriendsService(
             .Where(presence => otherUserIds.Contains(presence.UserId))
             .ToDictionaryAsync(presence => presence.UserId);
 
+        var viewableUserIds = await _presenceVisibilityService.GetViewableUserIdsAsync(currentUserId, otherUserIds);
+
         var items = otherUserIds
             .Where(id => usersById.ContainsKey(id))
-            .Select(id => usersById[id].MapToPublicModel(presencesById.GetValueOrDefault(id)))
+            .Select(id => usersById[id].MapToPublicModel(viewableUserIds.Contains(id) ? presencesById.GetValueOrDefault(id) : null))
             .ToList();
 
         return new PagedResult<PublicProfileResponse>

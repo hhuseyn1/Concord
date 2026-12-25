@@ -14,7 +14,6 @@ public class MessagesService(
     ApplicationDbContext context,
     ChannelsService channelsService,
     FilesService filesService,
-    FriendsService friendsService,
     ServersService serversService,
     PermissionService permissionService,
     NotificationsService notificationsService,
@@ -27,7 +26,6 @@ public class MessagesService(
     private readonly ApplicationDbContext _context = context;
     private readonly ChannelsService _channelsService = channelsService;
     private readonly FilesService _filesService = filesService;
-    private readonly FriendsService _friendsService = friendsService;
     private readonly ServersService _serversService = serversService;
     private readonly PermissionService _permissionService = permissionService;
     private readonly NotificationsService _notificationsService = notificationsService;
@@ -60,7 +58,6 @@ public class MessagesService(
         if (sender is null)
             throw new UserNotFoundException(currentUserId);
 
-        var senderPresence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == currentUserId);
 
         var message = new Message
         {
@@ -77,7 +74,7 @@ public class MessagesService(
 
         var (mentionedUserIds, everyoneRecipientIds) = await ResolveAndStoreMentionsAsync(channelId, message, request.Content);
 
-        var result = message.MapToResponse(sender, senderPresence, mentionedUserIds: mentionedUserIds);
+        var result = message.MapToResponse(sender, mentionedUserIds: mentionedUserIds);
 
         await _realtimeNotifier.MessageReceivedAsync(channelId, result);
 
@@ -192,12 +189,11 @@ public class MessagesService(
         if (sender is null)
             throw new UserNotFoundException(currentUserId);
 
-        var senderPresence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == currentUserId);
 
         var reactionsByMessage = await GetReactionsByMessageIdsAsync([messageId]);
         var mentionsByMessage = await GetMentionedUserIdsByMessageIdsAsync([messageId]);
 
-        var result = message.MapToResponse(sender, senderPresence, reactionsByMessage.GetValueOrDefault(messageId, []), mentionsByMessage.GetValueOrDefault(messageId, []));
+        var result = message.MapToResponse(sender, reactionsByMessage.GetValueOrDefault(messageId, []), mentionsByMessage.GetValueOrDefault(messageId, []));
 
         await _realtimeNotifier.MessageEditedAsync(channelId, result);
 
@@ -269,13 +265,6 @@ public class MessagesService(
                 (message, user) => new { Message = message, Sender = user })
             .ToListAsync();
 
-        var senderIds = messages.Select(x => x.Sender.Id).Distinct().ToList();
-
-        var presencesById = await _context.UserPresences
-            .Where(presence => senderIds.Contains(presence.UserId))
-            .ToDictionaryAsync(presence => presence.UserId);
-
-        var blockedSenderIds = await _friendsService.GetBlockedUserIdsAsync(currentUserId, senderIds);
 
         var reactionsByMessage = await GetReactionsByMessageIdsAsync(messages.Select(x => x.Message.Id).ToList());
         var mentionsByMessage = await GetMentionedUserIdsByMessageIdsAsync(messages.Select(x => x.Message.Id).ToList());
@@ -307,7 +296,6 @@ public class MessagesService(
             Items = messages
                 .Select(x => x.Message.MapToResponse(
                     x.Sender,
-                    blockedSenderIds.Contains(x.Sender.Id) ? null : presencesById.GetValueOrDefault(x.Sender.Id),
                     reactionsByMessage.GetValueOrDefault(x.Message.Id, []),
                     mentionsByMessage.GetValueOrDefault(x.Message.Id, [])))
                 .ToList(),
@@ -350,11 +338,10 @@ public class MessagesService(
         if (sender is null)
             throw new UserNotFoundException(message.SenderId);
 
-        var senderPresence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == message.SenderId);
         var reactionsByMessage = await GetReactionsByMessageIdsAsync([messageId]);
         var mentionsByMessage = await GetMentionedUserIdsByMessageIdsAsync([messageId]);
 
-        var result = message.MapToResponse(sender, senderPresence, reactionsByMessage.GetValueOrDefault(messageId, []), mentionsByMessage.GetValueOrDefault(messageId, []));
+        var result = message.MapToResponse(sender, reactionsByMessage.GetValueOrDefault(messageId, []), mentionsByMessage.GetValueOrDefault(messageId, []));
 
         await _realtimeNotifier.MessageReactionsChangedAsync(channelId, result);
 
@@ -466,7 +453,6 @@ public class MessagesService(
         return messages
             .Select(x => x.Message.MapToResponse(
                 x.Sender,
-                null,
                 reactionsByMessage.GetValueOrDefault(x.Message.Id, []),
                 mentionsByMessage.GetValueOrDefault(x.Message.Id, [])))
             .ToList();
@@ -501,9 +487,8 @@ public class MessagesService(
         _context.Messages.Add(message);
         await _context.SaveChangesAsync();
 
-        var senderPresence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == currentUserId);
 
-        return message.MapToResponse(sender, senderPresence);
+        return message.MapToResponse(sender);
     }
 
     private async Task<MessageResponse> BuildMessageResponseAsync(Message message)
@@ -511,10 +496,9 @@ public class MessagesService(
         var sender = await _context.Users.FirstOrDefaultAsync(user => user.Id == message.SenderId)
                      ?? throw new UserNotFoundException(message.SenderId);
 
-        var senderPresence = await _context.UserPresences.FirstOrDefaultAsync(presence => presence.UserId == message.SenderId);
         var reactionsByMessage = await GetReactionsByMessageIdsAsync([message.Id]);
         var mentionsByMessage = await GetMentionedUserIdsByMessageIdsAsync([message.Id]);
 
-        return message.MapToResponse(sender, senderPresence, reactionsByMessage.GetValueOrDefault(message.Id, []), mentionsByMessage.GetValueOrDefault(message.Id, []));
+        return message.MapToResponse(sender, reactionsByMessage.GetValueOrDefault(message.Id, []), mentionsByMessage.GetValueOrDefault(message.Id, []));
     }
 }

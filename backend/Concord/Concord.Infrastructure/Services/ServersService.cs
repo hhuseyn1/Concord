@@ -15,6 +15,7 @@ public class ServersService(
     FilesService filesService,
     PermissionService permissionService,
     ServerVoiceService serverVoiceService,
+    PresenceVisibilityService presenceVisibilityService,
     IServersRealtimeNotifier realtimeNotifier,
     IRealtimeAccessRevoker realtimeAccessRevoker)
 {
@@ -25,6 +26,7 @@ public class ServersService(
     private readonly FilesService _filesService = filesService;
     private readonly PermissionService _permissionService = permissionService;
     private readonly ServerVoiceService _serverVoiceService = serverVoiceService;
+    private readonly PresenceVisibilityService _presenceVisibilityService = presenceVisibilityService;
     private readonly IServersRealtimeNotifier _realtimeNotifier = realtimeNotifier;
     private readonly IRealtimeAccessRevoker _realtimeAccessRevoker = realtimeAccessRevoker;
 
@@ -246,47 +248,19 @@ public class ServersService(
             .Where(presence => memberUserIds.Contains(presence.UserId))
             .ToDictionaryAsync(presence => presence.UserId);
 
-        var blockedUserIds = await GetBlockedAmongCandidatesAsync(currentUserId, memberUserIds);
+        var viewableUserIds = await _presenceVisibilityService.GetViewableUserIdsAsync(currentUserId, memberUserIds);
 
         return new PagedResult<ServerMemberSummary>
         {
             Items = members
                 .Select(x => x.Member.MapToSummary(
                     x.User,
-                    blockedUserIds.Contains(x.User.Id) ? null : presencesById.GetValueOrDefault(x.User.Id)))
+                    viewableUserIds.Contains(x.User.Id) ? presencesById.GetValueOrDefault(x.User.Id) : null))
                 .ToList(),
             Page = page,
             PageSize = pageSize,
             TotalCount = totalCount
         };
-    }
-
-    private async Task<HashSet<Guid>> GetBlockedAmongCandidatesAsync(Guid viewerId, List<Guid> candidateUserIds)
-    {
-        if (candidateUserIds.Count == 0)
-            return [];
-
-        var blockedIds = await _context.Blocks
-            .Where(block =>
-                (block.BlockerId == viewerId && candidateUserIds.Contains(block.BlockedId)) ||
-                (block.BlockedId == viewerId && candidateUserIds.Contains(block.BlockerId)))
-            .Select(block => block.BlockerId == viewerId ? block.BlockedId : block.BlockerId)
-            .ToListAsync();
-
-        return blockedIds.ToHashSet();
-    }
-
-    public async Task<List<Guid>> GetFellowMemberUserIdsAsync(Guid currentUserId)
-    {
-        var serverIds = _context.ServerMembers
-            .Where(member => member.UserId == currentUserId)
-            .Select(member => member.ServerId);
-
-        return await _context.ServerMembers
-            .Where(member => serverIds.Contains(member.ServerId) && member.UserId != currentUserId)
-            .Select(member => member.UserId)
-            .Distinct()
-            .ToListAsync();
     }
 
     public async Task<InviteResponse> GenerateInviteAsync(Guid currentUserId, Guid serverId, GenerateInviteRequest request)
