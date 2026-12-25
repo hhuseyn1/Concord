@@ -3818,6 +3818,12 @@ abstract class AppLocalizations {
   /// **'Stars purchase'**
   String get starsHistoryPackagePurchase;
 
+  /// No description provided for @starsHistoryPurchaseRefund.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase refund or dispute'**
+  String get starsHistoryPurchaseRefund;
+
   /// No description provided for @starsHistoryUnknown.
   ///
   /// In en, this message translates to:

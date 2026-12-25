@@ -210,6 +210,7 @@
       "sentTo": "Sent to {{name}}",
       "premiumTrial": "Premium trial",
       "packagePurchase": "Stars purchase",
+      "purchaseRefund": "Purchase refund or dispute",
       "unknown": "Stars adjustment"
     },
     "purchase": {
