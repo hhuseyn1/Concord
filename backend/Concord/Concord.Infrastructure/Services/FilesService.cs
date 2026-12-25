@@ -13,7 +13,6 @@ public class FilesService(IFileStorage fileStorage, ApplicationDbContext context
 {
     private const string AvatarPurpose = "avatars";
     private const string ServerIconPurpose = "server-icons";
-    private const string AttachmentPurpose = "attachments";
 
     private const long ImageMaxSizeBytes = 5 * 1024 * 1024;
     private const long AttachmentMaxSizeBytes = 25 * 1024 * 1024;
@@ -51,6 +50,11 @@ public class FilesService(IFileStorage fileStorage, ApplicationDbContext context
         ["application/zip"] = [".zip"]
     };
 
+    public static string GetContentType(string fileName) =>
+        ExtensionsByContentType
+            .FirstOrDefault(pair => pair.Value.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase))
+            .Key ?? "application/octet-stream";
+
     private static readonly Dictionary<string, Func<byte[], bool>> SignatureValidators = new()
     {
         ["image/png"] = bytes => StartsWith(bytes, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
@@ -86,7 +90,7 @@ public class FilesService(IFileStorage fileStorage, ApplicationDbContext context
 
     public async Task<FileUploadResponse> UploadAttachmentAsync(Guid uploaderUserId, IFormFile file)
     {
-        var url = await SaveFileAsync(uploaderUserId, file, UploadPurpose.Attachment, AttachmentPurpose, AttachmentContentTypes, AttachmentMaxSizeBytes);
+        var url = await SaveFileAsync(uploaderUserId, file, UploadPurpose.Attachment, null, AttachmentContentTypes, AttachmentMaxSizeBytes);
 
         return new FileUploadResponse { Url = url };
     }
@@ -129,7 +133,7 @@ public class FilesService(IFileStorage fileStorage, ApplicationDbContext context
         await _fileStorage.DeleteAsync(url);
     }
 
-    private async Task<string> SaveFileAsync(Guid uploaderUserId, IFormFile file, UploadPurpose purpose, string purposeSegment, string[] allowedContentTypes, long maxSizeBytes)
+    private async Task<string> SaveFileAsync(Guid uploaderUserId, IFormFile file, UploadPurpose purpose, string? publicSegment, string[] allowedContentTypes, long maxSizeBytes)
     {
         if (file is null || file.Length == 0)
             throw new ParameterValidationException(nameof(file));
@@ -169,7 +173,9 @@ public class FilesService(IFileStorage fileStorage, ApplicationDbContext context
 
         await using (var stream = file.OpenReadStream())
         {
-            url = await _fileStorage.SaveAsync(stream, purposeSegment, fileName, file.ContentType);
+            url = publicSegment is null
+                ? await _fileStorage.SavePrivateAsync(stream, fileName, file.ContentType)
+                : await _fileStorage.SaveAsync(stream, publicSegment, fileName, file.ContentType);
         }
 
         _context.UploadedFiles.Add(new UploadedFile

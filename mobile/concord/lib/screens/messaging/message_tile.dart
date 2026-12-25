@@ -379,7 +379,7 @@ class _MessageTileState extends ConsumerState<MessageTile> {
                   if (message.forwardedFromSenderId != null) _ForwardedFromLine(userId: message.forwardedFromSenderId!),
                   if (message.replyToMessageId != null) _ReplyQuote(replyTo: widget.replyToMessage),
                   if (_isEditing) _buildEditor(colors) else _buildContent(colors),
-                  MessageAttachmentView(url: message.attachmentUrl),
+                  MessageAttachmentView(messageId: message.id, url: message.attachmentUrl),
                   if (message.reactions.isNotEmpty) _buildReactions(colors),
                 ],
               ),

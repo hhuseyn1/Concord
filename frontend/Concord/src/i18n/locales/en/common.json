@@ -329,7 +329,9 @@
     "forwardChannels": "Channels",
     "forwardDirectMessages": "Direct Messages",
     "forwardedFrom": "Forwarded from {{name}}",
-    "attachment": "Attachment"
+    "attachment": "Attachment",
+    "attachmentUnavailable": "Attachment is no longer available",
+    "attachmentOpenFailed": "Could not open the attachment"
   },
   "search": {
     "title": "Search",

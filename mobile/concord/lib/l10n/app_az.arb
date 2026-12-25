@@ -170,6 +170,8 @@
   "editedSuffix": "  (redaktə edilib)",
   "originalMessageLabel": "Orijinal mesaj",
   "attachmentLabel": "Əlavə",
+  "attachmentUnavailable": "Əlavə artıq mövcud deyil",
+  "attachmentOpenFailed": "Əlavəni açmaq mümkün olmadı",
   "forwardedFromLabel": "{name} tərəfindən yönləndirilib",
 
   "typingSingular": "{name} yazır…",

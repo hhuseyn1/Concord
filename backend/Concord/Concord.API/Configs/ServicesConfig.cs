@@ -28,6 +28,7 @@ public static class ServicesConfig
         services.AddScoped<PresenceService>();
         services.AddScoped<PresenceVisibilityService>();
         services.AddScoped<FilesService>();
+        services.AddScoped<AttachmentsService>();
         services.AddScoped<NotificationsService>();
         services.AddScoped<VoiceService>();
         services.AddScoped<SessionsService>();

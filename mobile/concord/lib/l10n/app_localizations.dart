@@ -1028,6 +1028,18 @@ abstract class AppLocalizations {
   /// **'Attachment'**
   String get attachmentLabel;
 
+  /// No description provided for @attachmentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment is no longer available'**
+  String get attachmentUnavailable;
+
+  /// No description provided for @attachmentOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the attachment'**
+  String get attachmentOpenFailed;
+
   /// No description provided for @forwardedFromLabel.
   ///
   /// In en, this message translates to:

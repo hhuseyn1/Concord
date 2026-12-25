@@ -60,7 +60,7 @@ builder.Services.AddSignalRWithRedisBackplane(builder.Configuration);
 builder.Services.AddPresenceRedis(builder.Configuration);
 builder.Services.AddLiveKit(builder.Configuration);
 builder.Services.AddStripe(builder.Configuration);
-builder.Services.AddFileStorage(builder.Configuration, builder.Environment.IsProduction());
+builder.Services.AddFileStorage(builder.Configuration, builder.Environment);
 
 builder.Services.SetupAuth(authSettings);
 builder.Services.SetupCorsPolicy(builder.Configuration, builder.Environment.IsDevelopment());
@@ -72,15 +72,27 @@ if (builder.Environment.IsDevelopment())
 
 var app = builder.Build();
 
-if (!app.Environment.IsProduction())
-    Directory.CreateDirectory(Path.Combine(app.Environment.WebRootPath, "uploads"));
-
 if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
     app.UseHsts();
 }
 
+// Attachments saved before they became private may still be in the public folder.
+app.Use((context, next) =>
+{
+    var segments = (context.Request.Path.Value ?? string.Empty).Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+
+    if (segments is [var root, var folder, ..] &&
+        root.Equals("uploads", StringComparison.OrdinalIgnoreCase) &&
+        folder.Equals("attachments", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return Task.CompletedTask;
+    }
+
+    return next(context);
+});
 app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = context =>

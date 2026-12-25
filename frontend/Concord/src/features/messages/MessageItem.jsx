@@ -346,7 +346,7 @@ export function MessageItem({
           </p>
         )}
 
-        <MessageAttachment url={message.AttachmentUrl} />
+        <MessageAttachment messageId={message.Id} url={message.AttachmentUrl} />
 
         {message.Reactions?.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">

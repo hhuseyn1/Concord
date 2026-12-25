@@ -220,6 +220,8 @@
   "editedSuffix": "  (edited)",
   "originalMessageLabel": "Original message",
   "attachmentLabel": "Attachment",
+  "attachmentUnavailable": "Attachment is no longer available",
+  "attachmentOpenFailed": "Could not open the attachment",
   "forwardedFromLabel": "Forwarded from {name}",
   "@forwardedFromLabel": {
     "placeholders": {"name": {"type": "String"}}

@@ -25,6 +25,7 @@ services:
             - "${API_HTTP_PORT}:8080"
         volumes:
             - backend-uploads:/App/wwwroot/uploads
+            - backend-private-uploads:/App/private-uploads
             - backend-dataprotection-keys:/App/keys
         depends_on:
             db:
@@ -161,4 +162,5 @@ services:
 
 volumes:
     backend-uploads:
+    backend-private-uploads:
     backend-dataprotection-keys:

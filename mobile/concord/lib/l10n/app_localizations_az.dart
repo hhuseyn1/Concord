@@ -527,6 +527,12 @@ class AppLocalizationsAz extends AppLocalizations {
   String get attachmentLabel => 'Əlavə';
 
   @override
+  String get attachmentUnavailable => 'Əlavə artıq mövcud deyil';
+
+  @override
+  String get attachmentOpenFailed => 'Əlavəni açmaq mümkün olmadı';
+
+  @override
   String forwardedFromLabel(String name) {
     return '$name tərəfindən yönləndirilib';
   }
