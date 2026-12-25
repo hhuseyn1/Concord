@@ -235,6 +235,17 @@ cd backend
 
 Configure the required environment variables according to the project's environment configuration.
 
+For local development, keep secrets out of the repository with .NET user secrets. `appsettings.Development.json` leaves these empty, and the API does not start without them:
+
+```bash
+cd Concord/Concord.API
+dotnet user-secrets set "AuthenticationSettings:SigningKey" "$(openssl rand -base64 48)"
+dotnet user-secrets set "ApiSettings:PostgresConnectionString" "Host=localhost:5432;Database=Concord;Username=postgres;Password=<your password>"
+dotnet user-secrets set "ApiSettings:RedisConnectionString" "localhost,abortConnect=false"
+```
+
+Add `LiveKitSettings` and `StripeSettings` values the same way.
+
 Then restore dependencies:
 
 ```bash

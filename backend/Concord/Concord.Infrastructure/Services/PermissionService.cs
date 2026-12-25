@@ -75,6 +75,36 @@ public class PermissionService(ApplicationDbContext context)
         return await ResolveAsync(userId, server);
     }
 
+    /// <summary>The user's servers where they may view channels, resolved in one go for searches.</summary>
+    public async Task<List<Guid>> GetViewableServerIdsAsync(Guid userId)
+    {
+        var memberships = await _context.ServerMembers
+            .Where(member => member.UserId == userId)
+            .Join(_context.Servers, member => member.ServerId, server => server.Id,
+                (member, server) => new { MemberId = member.Id, member.ServerId, IsOwner = server.OwnerId == userId })
+            .ToListAsync();
+
+        var serverIds = memberships.Select(membership => membership.ServerId).ToList();
+        var memberIds = memberships.Select(membership => membership.MemberId).ToList();
+
+        var roles = await _context.Roles
+            .Where(role => serverIds.Contains(role.ServerId) &&
+                (role.IsDefault || _context.ServerMemberRoles.Any(assignment =>
+                    assignment.RoleId == role.Id && memberIds.Contains(assignment.ServerMemberId))))
+            .Select(role => new { role.ServerId, role.Permissions })
+            .ToListAsync();
+
+        var serversWithRole = roles
+            .Where(role => (role.Permissions & (ServerPermission.ViewChannels | ServerPermission.Administrator)) != ServerPermission.None)
+            .Select(role => role.ServerId)
+            .ToHashSet();
+
+        return memberships
+            .Where(membership => membership.IsOwner || serversWithRole.Contains(membership.ServerId))
+            .Select(membership => membership.ServerId)
+            .ToList();
+    }
+
     public async Task AssertPermissionAsync(Guid userId, Server server, ServerPermission required)
     {
         var resolved = await ResolveAsync(userId, server);
