@@ -8,14 +8,14 @@ public class HubConnectionTracker
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, Dictionary<string, TrackedConnection>> _connectionsByUser = [];
 
-    public void Add(Guid userId, Type hubType, HubCallerContext context)
+    public void Add(Guid userId, Guid? sessionId, Type hubType, HubCallerContext context)
     {
         lock (_lock)
         {
             if (!_connectionsByUser.TryGetValue(userId, out var connections))
                 _connectionsByUser[userId] = connections = [];
 
-            connections[context.ConnectionId] = new TrackedConnection(hubType, context);
+            connections[context.ConnectionId] = new TrackedConnection(sessionId, hubType, context);
         }
     }
 
@@ -41,5 +41,5 @@ public class HubConnectionTracker
         }
     }
 
-    public record TrackedConnection(Type HubType, HubCallerContext Context);
+    public record TrackedConnection(Guid? SessionId, Type HubType, HubCallerContext Context);
 }

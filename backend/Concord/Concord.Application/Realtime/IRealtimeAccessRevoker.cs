@@ -10,6 +10,6 @@ public interface IRealtimeAccessRevoker
     /// <summary>Stops the user's open connections receiving events from the server and its channels.</summary>
     Task RevokeServerAccessAsync(Guid userId, Guid serverId);
 
-    /// <summary>Closes every open connection the user has.</summary>
-    Task DisconnectUserAsync(Guid userId);
+    /// <summary>Closes the user's open connections whose session no longer exists. Call after deleting sessions.</summary>
+    Task DisconnectRevokedSessionsAsync(Guid userId);
 }

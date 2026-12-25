@@ -14,6 +14,7 @@ public class ServersService(
     ApplicationDbContext context,
     FilesService filesService,
     PermissionService permissionService,
+    ServerVoiceService serverVoiceService,
     IServersRealtimeNotifier realtimeNotifier,
     IRealtimeAccessRevoker realtimeAccessRevoker)
 {
@@ -23,6 +24,7 @@ public class ServersService(
     private readonly ApplicationDbContext _context = context;
     private readonly FilesService _filesService = filesService;
     private readonly PermissionService _permissionService = permissionService;
+    private readonly ServerVoiceService _serverVoiceService = serverVoiceService;
     private readonly IServersRealtimeNotifier _realtimeNotifier = realtimeNotifier;
     private readonly IRealtimeAccessRevoker _realtimeAccessRevoker = realtimeAccessRevoker;
 
@@ -166,6 +168,7 @@ public class ServersService(
         }
 
         await _realtimeAccessRevoker.RevokeServerAccessAsync(currentUserId, serverId);
+        await _serverVoiceService.DisconnectAsync(serverId, currentUserId);
         await _realtimeNotifier.ServerMemberLeftAsync(serverId, currentUserId);
     }
 
@@ -186,6 +189,7 @@ public class ServersService(
         await _context.SaveChangesAsync();
 
         await _realtimeAccessRevoker.RevokeServerAccessAsync(targetUserId, serverId);
+        await _serverVoiceService.DisconnectAsync(serverId, targetUserId);
         await _realtimeNotifier.ServerMemberLeftAsync(serverId, targetUserId);
         await _realtimeNotifier.RemovedFromServerAsync(targetUserId, serverId);
     }

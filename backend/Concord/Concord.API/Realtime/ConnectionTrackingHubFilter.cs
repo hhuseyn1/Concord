@@ -13,13 +13,15 @@ public class ConnectionTrackingHubFilter(HubConnectionTracker tracker) : IHubFil
     {
         if (TryGetUserId(context.Context, out var userId))
         {
-            _tracker.Add(userId, context.Hub.GetType(), context.Context);
+            Guid? sessionId = TryGetId(context.Context, JwtRegisteredClaimNames.Sid, out var id) ? id : null;
 
-            // Checked after tracking: an account disabled while this connection was being set up is
-            // caught either here or by DisconnectUserAsync.
+            _tracker.Add(userId, sessionId, context.Hub.GetType(), context.Context);
+
+            // Checked after tracking: a session revoked while this connection was being set up is
+            // caught either here or by DisconnectRevokedSessionsAsync.
             var db = context.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-            if (await db.Users.AnyAsync(user => user.Id == userId && user.Disabled != null))
+            if (!await db.Sessions.AnyAsync(session => session.Id == sessionId && session.UserId == userId))
             {
                 context.Context.Abort();
                 return;
@@ -38,5 +40,8 @@ public class ConnectionTrackingHubFilter(HubConnectionTracker tracker) : IHubFil
     }
 
     private static bool TryGetUserId(HubCallerContext context, out Guid userId) =>
-        Guid.TryParse(context.User?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out userId);
+        TryGetId(context, JwtRegisteredClaimNames.Sub, out userId);
+
+    private static bool TryGetId(HubCallerContext context, string claimType, out Guid id) =>
+        Guid.TryParse(context.User?.FindFirst(claimType)?.Value, out id);
 }

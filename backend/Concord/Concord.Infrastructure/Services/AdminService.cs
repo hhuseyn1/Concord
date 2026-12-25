@@ -209,7 +209,7 @@ public class AdminService(
 
         await _context.SaveChangesAsync();
 
-        await _realtimeAccessRevoker.DisconnectUserAsync(targetUserId);
+        await _realtimeAccessRevoker.DisconnectRevokedSessionsAsync(targetUserId);
 
         _logger.LogWarning("User {TargetUserId} disabled by admin {AdminUserId}", targetUserId, currentUserId);
 

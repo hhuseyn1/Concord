@@ -68,7 +68,7 @@ public class SignalRAccessRevoker(
         await ApplyAndPublishAsync(new Revocation(userId, serverId, channelIds));
     }
 
-    public Task DisconnectUserAsync(Guid userId) => ApplyAndPublishAsync(new Revocation(userId, null, []));
+    public Task DisconnectRevokedSessionsAsync(Guid userId) => ApplyAndPublishAsync(new Revocation(userId, null, []));
 
     private async Task ApplyAndPublishAsync(Revocation revocation)
     {
@@ -99,14 +99,19 @@ public class SignalRAccessRevoker(
 
     private async Task ApplyAsync(Revocation revocation)
     {
-        foreach (var connection in _tracker.GetConnections(revocation.UserId))
-        {
-            if (revocation.ServerId is not { } serverId)
-            {
-                connection.Context.Abort();
-                continue;
-            }
+        var connections = _tracker.GetConnections(revocation.UserId);
 
+        if (connections.Count == 0)
+            return;
+
+        if (revocation.ServerId is not { } serverId)
+        {
+            await CloseRevokedSessionsAsync(revocation.UserId, connections);
+            return;
+        }
+
+        foreach (var connection in connections)
+        {
             var connectionId = connection.Context.ConnectionId;
 
             if (connection.HubType == typeof(ServersHub))
@@ -115,6 +120,23 @@ public class SignalRAccessRevoker(
                 await LeaveChannelsAsync(_messagesHubContext.Groups, connectionId, revocation.ChannelIds);
             else if (connection.HubType == typeof(VoiceHub))
                 await LeaveChannelsAsync(_voiceHubContext.Groups, connectionId, revocation.ChannelIds);
+        }
+    }
+
+    private async Task CloseRevokedSessionsAsync(Guid userId, List<HubConnectionTracker.TrackedConnection> connections)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var liveSessionIds = await context.Sessions
+            .Where(session => session.UserId == userId)
+            .Select(session => session.Id)
+            .ToListAsync();
+
+        foreach (var connection in connections)
+        {
+            if (connection.SessionId is not { } sessionId || !liveSessionIds.Contains(sessionId))
+                connection.Context.Abort();
         }
     }
 
