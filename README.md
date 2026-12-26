@@ -308,20 +308,17 @@ Concord uses a containerized backend and a separately deployed frontend.
 ```text
                          GitHub
                             │
-                            │ GitHub Actions
-                            ▼
-                    Build / Test / Deploy
-                            │
                   ┌─────────┴─────────┐
                   ▼                   ▼
-              Azure API             Vercel
-                  │                 Frontend
+           Docker Compose          Vercel
+           ASP.NET Core API       Frontend
+                  │
           ┌───────┼────────┐
           ▼       ▼        ▼
       PostgreSQL Redis   LiveKit
 ```
 
-The frontend is deployed through Vercel, while the backend infrastructure is hosted separately.
+The frontend is deployed through Vercel, while the API runs in Docker with PostgreSQL and Redis (`backend/Concord/compose.yaml`). LiveKit is hosted separately.
 
 The production configuration uses environment-specific secrets and configuration rather than storing credentials in source control.
 

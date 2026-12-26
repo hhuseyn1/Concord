@@ -13,4 +13,8 @@ RUN sed -i 's|http://archive.ubuntu.com|https://archive.ubuntu.com|g; s|http://s
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /App
 COPY --from=build /src/out .
+# The only folders the API writes to. New volumes mounted here start with the same owner.
+RUN mkdir -p wwwroot/uploads private-uploads keys /home/app/ASP.NET/DataProtection-Keys \
+    && chown -R $APP_UID:$APP_UID wwwroot/uploads private-uploads keys /home/app/ASP.NET
+USER $APP_UID
 ENTRYPOINT ["dotnet", "Concord.API.dll"]

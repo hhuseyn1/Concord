@@ -1,3 +1,4 @@
+using Concord.Application.Enums;
 using Concord.Application.Models;
 using Concord.Infrastructure.Context;
 using Microsoft.EntityFrameworkCore;
@@ -69,10 +70,61 @@ public class CleanupBackgroundService(
                     .SetProperty(member => member.TimeoutReason, (string?)null),
                 cancellationToken);
 
+        var purgedUsers = await PurgeDeletedUsersAsync(scope.ServiceProvider, now, cancellationToken);
+
+        _logger.LogInformation(
+            "Cleanup sweep: purged {QrLoginSessions} QR login session(s), {PasswordResetTokens} password reset token(s), " +
+            "{EmailVerificationTokens} email verification token(s), {Sessions} session(s), {ServerBans} expired server ban(s), " +
+            "{Users} deleted user(s) past their grace period; cleared {Timeouts} lapsed member timeout(s)",
+            purgedQrLoginSessions, purgedPasswordResetTokens, purgedEmailVerificationTokens, purgedSessions, purgedServerBans, purgedUsers, clearedTimeouts);
+    }
+
+    private async Task<int> PurgeDeletedUsersAsync(IServiceProvider services, DateTime now, CancellationToken cancellationToken)
+    {
+        var context = services.GetRequiredService<ApplicationDbContext>();
+        var filesService = services.GetRequiredService<FilesService>();
         var deletionCutoff = now.AddDays(-GlobalConstants.AccountDeletionGracePeriodDays);
 
-        var purgedUsers = await context.Users
+        var userIds = await context.Users
             .Where(user => user.DeletionRequestedAt != null && user.DeletionRequestedAt < deletionCutoff)
+            .Select(user => user.Id)
+            .ToListAsync(cancellationToken);
+
+        var purged = 0;
+
+        foreach (var userId in userIds)
+        {
+            try
+            {
+                if (!await ErasePersonalDataAsync(context, userId, deletionCutoff, cancellationToken))
+                    continue;
+
+                await filesService.DeleteUnusedFilesAsync(userId, cancellationToken);
+
+                // Cleared last, so an interrupted purge is picked up again by the next sweep.
+                await context.Users
+                    .Where(user => user.Id == userId)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.DeletionRequestedAt, (DateTime?)null), cancellationToken);
+
+                purged++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Could not purge deleted user {UserId}", userId);
+            }
+        }
+
+        return purged;
+    }
+
+    /// <summary>Returns false if the user cancelled the deletion by signing in since the sweep started.</summary>
+    private static async Task<bool> ErasePersonalDataAsync(
+        ApplicationDbContext context, Guid userId, DateTime deletionCutoff, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        var updated = await context.Users
+            .Where(user => user.Id == userId && user.DeletionRequestedAt != null && user.DeletionRequestedAt < deletionCutoff)
             .ExecuteUpdateAsync(setters => setters
                     .SetProperty(user => user.Email, (string?)null)
                     .SetProperty(user => user.PhoneNumber, (string?)null)
@@ -81,15 +133,29 @@ public class CleanupBackgroundService(
                     .SetProperty(user => user.Password, (string?)null)
                     .SetProperty(user => user.TwoFactorSecret, (string?)null)
                     .SetProperty(user => user.TwoFactorEnabled, false)
+                    .SetProperty(user => user.TwoFactorEnabledAt, (DateTime?)null)
+                    .SetProperty(user => user.TwoFactorLastUsedStep, (long?)null)
+                    .SetProperty(user => user.CustomStatusEmoji, (string?)null)
+                    .SetProperty(user => user.CustomStatusText, (string?)null)
+                    .SetProperty(user => user.CustomStatusExpiresAt, (DateTime?)null)
+                    .SetProperty(user => user.ActivityApplicationName, (string?)null)
+                    .SetProperty(user => user.ActivityType, (ActivityType?)null)
+                    .SetProperty(user => user.ActivityStartedAt, (DateTime?)null)
                     .SetProperty(user => user.Name, "Deleted")
-                    .SetProperty(user => user.Surname, "User")
-                    .SetProperty(user => user.DeletionRequestedAt, (DateTime?)null),
+                    .SetProperty(user => user.Surname, "User"),
                 cancellationToken);
 
-        _logger.LogInformation(
-            "Cleanup sweep: purged {QrLoginSessions} QR login session(s), {PasswordResetTokens} password reset token(s), " +
-            "{EmailVerificationTokens} email verification token(s), {Sessions} session(s), {ServerBans} expired server ban(s), " +
-            "{Users} deleted user(s) past their grace period; cleared {Timeouts} lapsed member timeout(s)",
-            purgedQrLoginSessions, purgedPasswordResetTokens, purgedEmailVerificationTokens, purgedSessions, purgedServerBans, purgedUsers, clearedTimeouts);
+        if (updated == 0)
+            return false;
+
+        await context.PushTokens.Where(token => token.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.TwoFactorRecoveryCodes.Where(code => code.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.Sessions.Where(session => session.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.PasswordResetTokens.Where(token => token.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.EmailVerificationTokens.Where(token => token.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return true;
     }
 }
