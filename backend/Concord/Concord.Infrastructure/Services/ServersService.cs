@@ -133,15 +133,24 @@ public class ServersService(
 
         if (!alreadyMember)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            // Counted in one statement, so people joining at the same moment cannot pass the limit.
+            var claimed = await _context.Invites
+                .Where(entry => entry.Id == invite.Id && (entry.MaxUses == null || entry.UseCount < entry.MaxUses))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(entry => entry.UseCount, entry => entry.UseCount + 1));
+
+            if (claimed == 0)
+                throw new InvalidInviteCodeException();
+
             _context.ServerMembers.Add(new ServerMember
             {
                 ServerId = invite.ServerId,
                 UserId = currentUserId
             });
 
-            invite.UseCount++;
-
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
         }
 
         var result = server.MapToResponse();

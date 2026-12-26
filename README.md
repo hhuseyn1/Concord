@@ -14,9 +14,6 @@
 <p align="center">
   <a href="https://github.com/hhuseyn1/Concord">
     <img src="https://img.shields.io/github/stars/hhuseyn1/Concord?style=flat-square&color=5865F2&v=4">  </a>
-  <a href="https://github.com/luxpeu1/Concord/actions">
-    <img src="https://img.shields.io/github/actions/workflow/status/luxpeu1/Concord/concord-api.yml?style=flat-square&label=build" alt="Build">
-  </a>
   <a href="https://github.com/hhuseyn1/Concord">
     <img src="https://img.shields.io/github/last-commit/hhuseyn1/Concord?style=flat-square" alt="Last Commit">
   </a>
@@ -242,6 +239,7 @@ cd Concord/Concord.API
 dotnet user-secrets set "AuthenticationSettings:SigningKey" "$(openssl rand -base64 48)"
 dotnet user-secrets set "ApiSettings:PostgresConnectionString" "Host=localhost:5432;Database=Concord;Username=postgres;Password=<your password>"
 dotnet user-secrets set "ApiSettings:RedisConnectionString" "localhost,abortConnect=false"
+dotnet user-secrets set "SeedSettings:AdminPassword" "<password for the first admin account>"
 ```
 
 Add `LiveKitSettings` and `StripeSettings` values the same way.
