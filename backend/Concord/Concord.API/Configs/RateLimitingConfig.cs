@@ -64,7 +64,9 @@ public static class RateLimitingConfig
                             _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
 
                     "POST Api/V1.0/Servers/{serverId:guid}/Channels/{channelId:guid}/Messages" or
-                    "POST Api/V1.0/DirectMessages/Conversations/{conversationId:guid}/Messages" =>
+                    "POST Api/V1.0/Servers/{serverId:guid}/Channels/{channelId:guid}/Messages/{messageId:guid}/Forward" or
+                    "POST Api/V1.0/DirectMessages/Conversations/{conversationId:guid}/Messages" or
+                    "POST Api/V1.0/DirectMessages/Conversations/{conversationId:guid}/Messages/{messageId:guid}/Forward" =>
                         RateLimitPartition.GetFixedWindowLimiter(
                             $"send-message:{GetUserOrIp(httpContext)}",
                             _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromSeconds(10), QueueLimit = 0 }),
@@ -74,7 +76,9 @@ public static class RateLimitingConfig
                             $"friend-request:{GetUserOrIp(httpContext)}",
                             _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
 
-                    "GET Api/V1.0/Search/Messages" =>
+                    "GET Api/V1.0/Search/Messages" or
+                    "GET Api/V1.0/Users/Search" or
+                    "GET Api/V1.0/DirectMessages/Conversations/{conversationId:guid}/Messages/Search" =>
                         RateLimitPartition.GetFixedWindowLimiter(
                             $"search:{GetUserOrIp(httpContext)}",
                             _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromSeconds(10), QueueLimit = 0 }),
@@ -99,7 +103,64 @@ public static class RateLimitingConfig
                             $"voice-webhook:{GetClientIp(httpContext)}",
                             _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
 
-                    _ => RateLimitPartition.GetNoLimiter("none")
+                    "POST Api/V1.0/Servers/Join/{inviteCode}" =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            $"join-server:{GetUserOrIp(httpContext)}",
+                            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
+
+                    "POST Api/V1.0/Reports" =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            $"report:{GetUserOrIp(httpContext)}",
+                            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
+
+                    "POST Api/V1.0/Servers" or
+                    "POST Api/V1.0/Servers/{serverId:guid}/Channels" or
+                    "POST Api/V1.0/Servers/{serverId:guid}/Invites" or
+                    "POST Api/V1.0/Servers/{serverId:guid}/Roles" or
+                    "POST Api/V1.0/DirectMessages/Conversations/{userId:guid}" or
+                    "POST Api/V1.0/DirectMessages/Conversations/{conversationId:guid}/Calls" =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            $"create:{GetUserOrIp(httpContext)}",
+                            _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
+
+                    "POST Api/V1.0/Stars/Transfer" or
+                    "POST Api/V1.0/Stars/PremiumTrial/Activate" or
+                    "POST Api/V1.0/Stars/Purchases/CheckoutSession" or
+                    "POST Api/V1.0/Billing/CheckoutSession" or
+                    "POST Api/V1.0/Billing/PortalSession" =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            $"payment:{GetUserOrIp(httpContext)}",
+                            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
+
+                    "GET Api/V1.0/Register/Username-available" =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            $"username-available:{GetClientIp(httpContext)}",
+                            _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
+
+                    // The apps sign out when a refresh fails, so this must not be reached in normal use.
+                    "POST Api/V1.0/Refresh" =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            $"refresh:{GetClientIp(httpContext)}",
+                            _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
+
+                    // Images and videos in a channel each open a link of their own.
+                    "GET Api/V1.0/Files/Attachment/Content/{token}" =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            $"attachment-content:{GetClientIp(httpContext)}",
+                            _ => new FixedWindowRateLimiterOptions { PermitLimit = 1200, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
+
+                    "POST Api/V1.0/Billing/Webhook" =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            $"billing-webhook:{GetClientIp(httpContext)}",
+                            _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }),
+
+                    // Health checks, and requests that match no route.
+                    "" or "GET /health/live" or "GET /health/ready" => RateLimitPartition.GetNoLimiter("none"),
+
+                    _ =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            $"default:{GetUserOrIp(httpContext)}",
+                            _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
                 };
             });
         });

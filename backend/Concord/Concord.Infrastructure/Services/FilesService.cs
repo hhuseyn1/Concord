@@ -133,6 +133,24 @@ public class FilesService(IFileStorage fileStorage, ApplicationDbContext context
         await _fileStorage.DeleteAsync(url);
     }
 
+    /// <summary>
+    /// Deletes a user's uploads that no profile, server or message shows any more, including ones that were never sent.
+    /// </summary>
+    public async Task DeleteUnusedFilesAsync(Guid uploaderUserId, CancellationToken cancellationToken)
+    {
+        var urls = await _context.UploadedFiles
+            .Where(file => file.UploaderUserId == uploaderUserId)
+            .Where(file => !_context.Users.Any(user => user.AvatarUrl == file.Url))
+            .Where(file => !_context.Servers.Any(server => server.IconUrl == file.Url))
+            .Where(file => !_context.Messages.Any(message => message.AttachmentUrl == file.Url))
+            .Where(file => !_context.DirectMessages.Any(message => message.AttachmentUrl == file.Url))
+            .Select(file => file.Url)
+            .ToListAsync(cancellationToken);
+
+        foreach (var url in urls)
+            await _fileStorage.DeleteAsync(url);
+    }
+
     private async Task<string> SaveFileAsync(Guid uploaderUserId, IFormFile file, UploadPurpose purpose, string? publicSegment, string[] allowedContentTypes, long maxSizeBytes)
     {
         if (file is null || file.Length == 0)
