@@ -50,7 +50,7 @@ export function mapSendDirectMessageError(error) {
 
 export function mapEditDirectMessageError(error) {
   if (error?.status === 403) {
-    return 'You can only edit your own messages.'
+    return "You can't edit messages in this conversation."
   }
   if (error?.status === 404) {
     return 'This message no longer exists.'

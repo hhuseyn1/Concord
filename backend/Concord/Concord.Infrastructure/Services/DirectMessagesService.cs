@@ -44,6 +44,14 @@ public class DirectMessagesService(
         return conversation;
     }
 
+    private async Task AssertNotBlockedAsync(Conversation conversation, Guid currentUserId)
+    {
+        var otherUserId = conversation.UserAId == currentUserId ? conversation.UserBId : conversation.UserAId;
+
+        if (await _friendsService.AreBlockedAsync(currentUserId, otherUserId))
+            throw new UserBlockedException();
+    }
+
     public async Task<(Guid UserAId, Guid UserBId)> GetConversationParticipantsAsync(Guid conversationId)
     {
         var conversation = await _context.Conversations.FirstOrDefaultAsync(c => c.Id == conversationId);
@@ -317,6 +325,7 @@ public class DirectMessagesService(
     public async Task<DirectMessageResponse> EditMessageAsync(Guid currentUserId, Guid conversationId, Guid messageId, EditMessageRequest request)
     {
         var conversation = await AssertConversationAccessAsync(currentUserId, conversationId);
+        await AssertNotBlockedAsync(conversation, currentUserId);
 
         var message = await GetMessageInConversationAsync(conversationId, messageId);
 
@@ -352,6 +361,7 @@ public class DirectMessagesService(
     public async Task<DirectMessageResponse> ToggleReactionAsync(Guid currentUserId, Guid conversationId, Guid messageId, ReactionRequest request)
     {
         var conversation = await AssertConversationAccessAsync(currentUserId, conversationId);
+        await AssertNotBlockedAsync(conversation, currentUserId);
 
         var message = await GetMessageInConversationAsync(conversationId, messageId);
 
@@ -573,6 +583,7 @@ public class DirectMessagesService(
     public async Task<DirectMessageResponse> PinMessageAsync(Guid currentUserId, Guid conversationId, Guid messageId)
     {
         var conversation = await AssertConversationAccessAsync(currentUserId, conversationId);
+        await AssertNotBlockedAsync(conversation, currentUserId);
         var message = await GetMessageInConversationAsync(conversationId, messageId);
 
         message.PinnedAt = DateTime.UtcNow;
@@ -590,6 +601,7 @@ public class DirectMessagesService(
     public async Task<DirectMessageResponse> UnpinMessageAsync(Guid currentUserId, Guid conversationId, Guid messageId)
     {
         var conversation = await AssertConversationAccessAsync(currentUserId, conversationId);
+        await AssertNotBlockedAsync(conversation, currentUserId);
         var message = await GetMessageInConversationAsync(conversationId, messageId);
 
         message.PinnedAt = null;
@@ -640,10 +652,7 @@ public class DirectMessagesService(
         Guid currentUserId, Guid conversationId, string? content, string? attachmentUrl, Guid forwardedFromSenderId, DateTime forwardedFromCreatedAt)
     {
         var conversation = await AssertConversationAccessAsync(currentUserId, conversationId);
-
-        var otherUserId = conversation.UserAId == currentUserId ? conversation.UserBId : conversation.UserAId;
-        if (await _friendsService.AreBlockedAsync(currentUserId, otherUserId))
-            throw new UserBlockedException();
+        await AssertNotBlockedAsync(conversation, currentUserId);
 
         var sender = await _context.Users.FirstOrDefaultAsync(user => user.Id == currentUserId)
                      ?? throw new UserNotFoundException(currentUserId);
