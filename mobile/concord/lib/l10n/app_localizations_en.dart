@@ -528,6 +528,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachmentLabel => 'Attachment';
 
   @override
+  String get attachmentUnavailable => 'Attachment is no longer available';
+
+  @override
+  String get attachmentOpenFailed => 'Could not open the attachment';
+
+  @override
   String forwardedFromLabel(String name) {
     return 'Forwarded from $name';
   }

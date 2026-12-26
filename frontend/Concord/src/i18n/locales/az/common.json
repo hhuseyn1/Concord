@@ -329,7 +329,9 @@
     "forwardChannels": "Kanallar",
     "forwardDirectMessages": "Şəxsi mesajlar",
     "forwardedFrom": "{{name}} tərəfindən ötürülüb",
-    "attachment": "Əlavə"
+    "attachment": "Əlavə",
+    "attachmentUnavailable": "Əlavə artıq mövcud deyil",
+    "attachmentOpenFailed": "Əlavəni açmaq mümkün olmadı"
   },
   "search": {
     "title": "Axtarış",

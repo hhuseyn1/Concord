@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../api/api_config.dart';
+import '../../api/api.dart';
+import '../../l10n/app_localizations.dart';
+import '../../providers/api_providers.dart';
+import '../../providers/attachment_providers.dart';
 import '../../theme/theme.dart';
 
 const _imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
@@ -18,58 +22,78 @@ String _extension(String url) {
   return dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
 }
 
-class MessageAttachmentView extends StatelessWidget {
-  const MessageAttachmentView({super.key, required this.url});
+bool _isGone(Object? error) => error is ApiException && (error.isNotFound || error.isForbidden);
 
+class MessageAttachmentView extends ConsumerWidget {
+  const MessageAttachmentView({super.key, required this.messageId, required this.url});
+
+  final String messageId;
   final String? url;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final attachmentUrl = url;
     if (attachmentUrl == null || attachmentUrl.isEmpty) return const SizedBox.shrink();
 
     final colors = Theme.of(context).extension<ConcordColors>()!;
-    final absoluteUrl = attachmentUrl.resolveUploadUrl()!;
-    final extension = _extension(attachmentUrl);
     final filename = _filename(attachmentUrl);
+    final chip = _FileChip(filename: filename, colors: colors);
 
-    if (_imageExtensions.contains(extension)) {
+    if (!_imageExtensions.contains(_extension(attachmentUrl))) {
+      return _tappable(context, ref, chip);
+    }
+
+    final link = ref.watch(attachmentLinkProvider(messageId));
+
+    if (_isGone(link.error)) {
       return Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(ConcordRadii.md),
-          onTap: () => _open(absoluteUrl),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(ConcordRadii.md),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 260, maxWidth: 320),
-              child: Image.network(
-                absoluteUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => _FileChip(
-                  filename: filename,
-                  colors: colors,
-                ),
-              ),
-            ),
-          ),
-        ),
+        child: _FileChip(filename: AppLocalizations.of(context).attachmentUnavailable, colors: colors),
       );
     }
 
+    return _tappable(
+      context,
+      ref,
+      link.hasValue
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(ConcordRadii.md),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 260, maxWidth: 320),
+                child: Image.network(
+                  link.requireValue,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => chip,
+                ),
+              ),
+            )
+          : chip,
+    );
+  }
+
+  Widget _tappable(BuildContext context, WidgetRef ref, Widget child) {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: InkWell(
         borderRadius: BorderRadius.circular(ConcordRadii.md),
-        onTap: () => _open(absoluteUrl),
-        child: _FileChip(filename: filename, colors: colors),
+        onTap: () => _open(context, ref),
+        child: child,
       ),
     );
   }
 
-  Future<void> _open(String absoluteUrl) async {
-    final uri = Uri.parse(absoluteUrl);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  Future<void> _open(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      // Always a fresh link, because the one on screen may have expired.
+      final link = await ref.read(filesServiceProvider).getAttachmentLink(messageId);
+      await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
+    } on ApiException catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(_isGone(e) ? l10n.attachmentUnavailable : l10n.attachmentOpenFailed)),
+      );
+    }
   }
 }
 
