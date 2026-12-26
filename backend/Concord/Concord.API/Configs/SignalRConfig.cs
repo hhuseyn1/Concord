@@ -1,3 +1,4 @@
+using Concord.API.Hubs;
 using Concord.API.Realtime;
 using Concord.Domain.Exceptions;
 using Concord.Infrastructure.Settings;
@@ -14,7 +15,11 @@ public static class SignalRConfig
         if (string.IsNullOrWhiteSpace(appSettings?.RedisConnectionString))
             throw new MissingSettingException(nameof(ApiSettings.RedisConnectionString));
 
-        services.AddSignalR(options => options.AddFilter<ConnectionTrackingHubFilter>())
+        services.AddSignalR(options =>
+            {
+                options.AddFilter<ConnectionTrackingHubFilter>();
+                options.AddFilter<HubErrorFilter>();
+            })
             .AddStackExchangeRedis(appSettings.RedisConnectionString);
         services.AddSingleton<IUserIdProvider, JwtUserIdProvider>();
 

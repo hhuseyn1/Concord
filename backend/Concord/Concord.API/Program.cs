@@ -114,7 +114,7 @@ using (var scope = app.Services.CreateScope())
     await context.Database.MigrateAsync();
 
     if (app.Environment.IsDevelopment())
-        await DbSeeder.SeedAsync(context);
+        await DbSeeder.SeedAsync(context, app.Configuration.GetSection(nameof(SeedSettings)).Get<SeedSettings>()?.AdminPassword);
 }
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

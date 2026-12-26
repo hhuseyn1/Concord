@@ -12,29 +12,22 @@ public class ServersHub(ServersService serversService) : Hub
 
     public async Task JoinServer(Guid serverId)
     {
+        var claimedUserId = Context.User?.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Sub)?.Value;
+        var userId = Guid.TryParse(claimedUserId, out Guid parsedUserId) ? parsedUserId : throw new UnauthorizedAccessException();
+
+        await _serversService.AssertServerMemberAsync(userId, serverId);
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"Server:{serverId}");
+
+        // Access may have been revoked between the check and the join.
         try
         {
-            var claimedUserId = Context.User?.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Sub)?.Value;
-            var userId = Guid.TryParse(claimedUserId, out Guid parsedUserId) ? parsedUserId : throw new UnauthorizedAccessException();
-
             await _serversService.AssertServerMemberAsync(userId, serverId);
-
-            await Groups.AddToGroupAsync(Context.ConnectionId, $"Server:{serverId}");
-
-            // Access may have been revoked between the check and the join.
-            try
-            {
-                await _serversService.AssertServerMemberAsync(userId, serverId);
-            }
-            catch
-            {
-                await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"Server:{serverId}");
-                throw;
-            }
         }
-        catch (Exception ex)
+        catch
         {
-            throw new HubException(ex.Message);
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"Server:{serverId}");
+            throw;
         }
     }
 

@@ -166,7 +166,7 @@ public class MessagesService(
 
     public async Task<MessageResponse> EditMessageAsync(Guid currentUserId, Guid channelId, Guid messageId, EditMessageRequest request)
     {
-        await _channelsService.AssertChannelMemberAsync(currentUserId, channelId);
+        await _channelsService.AssertChannelPermissionAsync(currentUserId, channelId, ServerPermission.SendMessages);
 
         var message = await GetMessageInChannelAsync(channelId, messageId);
 

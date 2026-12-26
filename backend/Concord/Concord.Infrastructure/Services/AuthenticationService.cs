@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using Concord.Application.Auditing;
 using Concord.Application.Email;
 using Concord.Application.Models;
 using Concord.Application.Realtime;
@@ -28,6 +29,7 @@ public class AuthenticationService(
     TwoFactorService twoFactorService,
     IHttpContextAccessor httpContextAccessor,
     IRealtimeAccessRevoker realtimeAccessRevoker,
+    IAuditLogService auditLogService,
     ILogger<AuthenticationService> logger)
 {
     private const int MaxFailedLoginAttempts = 5;
@@ -51,6 +53,7 @@ public class AuthenticationService(
     private readonly IEmailSender _emailSender = emailSender;
     private readonly IHttpContextAccessor _httpContextAccessor = httpContextAccessor;
     private readonly IRealtimeAccessRevoker _realtimeAccessRevoker = realtimeAccessRevoker;
+    private readonly IAuditLogService _auditLogService = auditLogService;
     private readonly ILogger<AuthenticationService> _logger = logger;
 
     public async Task<TokenResponse> LoginAsync(LoginRequest request)
@@ -298,7 +301,8 @@ public class AuthenticationService(
 
         targetUser.Password = PasswordHasher.HashPassword(request.NewPassword!);
 
-        await _context.SaveChangesAsync();
+        // Saves the new password and the audit entry together.
+        await _auditLogService.LogAsync(currentUserId, "PasswordReset", nameof(User), targetUser.Id);
         await LogoutAllAsync(targetUser.Id);
     }
 

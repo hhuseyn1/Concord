@@ -24,6 +24,7 @@ public class TwoFactorService(
 
     private const int RecoveryCodeCount = 10;
 
+    private const int RecoveryCodeLength = 8;
     private const int RecoveryCodeBytes = 5;
 
     private const int VerificationWindowSteps = 1;
@@ -89,7 +90,7 @@ public class TwoFactorService(
         if (string.IsNullOrWhiteSpace(user.TwoFactorSecret))
             throw new TwoFactorSetupNotStartedException();
 
-        if (!TryConsumeTotp(user, code))
+        if (!await TryConsumeTotpAsync(user, code))
             throw new InvalidTwoFactorCodeException();
 
         user.TwoFactorEnabled = true;
@@ -149,12 +150,7 @@ public class TwoFactorService(
 
     public async Task<bool> VerifyForLoginAsync(User user, string? code)
     {
-        var verified = await VerifyCodeOrRecoveryAsync(user, code);
-
-        if (verified)
-            await _context.SaveChangesAsync();
-
-        return verified;
+        return await VerifyCodeOrRecoveryAsync(user, code);
     }
 
     private async Task<bool> VerifyCodeOrRecoveryAsync(User user, string? code)
@@ -164,13 +160,13 @@ public class TwoFactorService(
 
         var normalized = code.Replace(" ", string.Empty).Replace("-", string.Empty).Trim();
 
-        if (normalized.Length == 6 && normalized.All(char.IsDigit) && TryConsumeTotp(user, normalized))
+        if (normalized.Length == 6 && normalized.All(char.IsDigit) && await TryConsumeTotpAsync(user, normalized))
             return true;
 
         return await TryConsumeRecoveryCodeAsync(user.Id, normalized);
     }
 
-    private bool TryConsumeTotp(User user, string? code)
+    private async Task<bool> TryConsumeTotpAsync(User user, string? code)
     {
         if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(user.TwoFactorSecret))
             return false;
@@ -198,19 +194,35 @@ public class TwoFactorService(
         if (!verified)
             return false;
 
-        if (user.TwoFactorLastUsedStep is { } lastStep && matchedStep <= lastStep)
+        // Claimed in one statement, so two requests at the same moment cannot both use the code.
+        var claimed = await _context.Users
+            .Where(entry => entry.Id == user.Id &&
+                (entry.TwoFactorLastUsedStep == null || entry.TwoFactorLastUsedStep < matchedStep))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(entry => entry.TwoFactorLastUsedStep, matchedStep));
+
+        if (claimed == 0)
         {
             _logger.LogWarning("Replayed TOTP code rejected for user {UserId} (step {Step})", user.Id, matchedStep);
             return false;
         }
 
-        user.TwoFactorLastUsedStep = matchedStep;
+        // Already saved above. Marked as unchanged so that a later save cannot overwrite a newer step.
+        var lastUsedStep = _context.Entry(user).Property(entry => entry.TwoFactorLastUsedStep);
+        lastUsedStep.CurrentValue = matchedStep;
+        lastUsedStep.OriginalValue = matchedStep;
+        lastUsedStep.IsModified = false;
 
         return true;
     }
 
     private async Task<bool> TryConsumeRecoveryCodeAsync(Guid userId, string code)
     {
+        if (code.Length != RecoveryCodeLength)
+            return false;
+
+        // Codes are hashed in the form they are shown in, with the dash.
+        code = FormatRecoveryCode(code.ToUpperInvariant());
+
         var candidates = await _context.TwoFactorRecoveryCodes
             .Where(entry => entry.UserId == userId && entry.UsedAt == null)
             .ToListAsync();
@@ -222,7 +234,12 @@ public class TwoFactorService(
         if (match is null)
             return false;
 
-        match.UsedAt = DateTime.UtcNow;
+        var claimed = await _context.TwoFactorRecoveryCodes
+            .Where(entry => entry.Id == match.Id && entry.UsedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(entry => entry.UsedAt, DateTime.UtcNow));
+
+        if (claimed == 0)
+            return false;
 
         _logger.LogInformation("Recovery code redeemed for user {UserId}", userId);
 
@@ -260,14 +277,16 @@ public class TwoFactorService(
         foreach (var b in bytes)
             value = (value << 8) | b;
 
-        for (var index = 7; index >= 0; index--)
+        for (var index = RecoveryCodeLength - 1; index >= 0; index--)
         {
             var chunk = (int)((value >> (index * 5)) & 0x1F);
             builder.Append(Base32Alphabet[chunk]);
         }
 
-        return builder.ToString().Insert(4, "-");
+        return FormatRecoveryCode(builder.ToString());
     }
+
+    private static string FormatRecoveryCode(string code) => code.Insert(RecoveryCodeLength / 2, "-");
 
     private string BuildOtpAuthUri(User user, string secret)
     {

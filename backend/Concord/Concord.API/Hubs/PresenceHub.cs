@@ -19,66 +19,38 @@ public class PresenceHub(
 
     public override async Task OnConnectedAsync()
     {
-        try
-        {
-            var claimedUserId = Context.User?.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Sub)?.Value;
-            var userId = Guid.TryParse(claimedUserId, out Guid parsedUserId) ? parsedUserId : throw new UnauthorizedAccessException();
+        var claimedUserId = Context.User?.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Sub)?.Value;
+        var userId = Guid.TryParse(claimedUserId, out Guid parsedUserId) ? parsedUserId : throw new UnauthorizedAccessException();
 
-            await BroadcastAsync(userId, await _presenceService.HandleConnectAsync(userId));
+        await BroadcastAsync(userId, await _presenceService.HandleConnectAsync(userId));
 
-            await base.OnConnectedAsync();
-        }
-        catch (Exception ex)
-        {
-            throw new HubException(ex.Message);
-        }
+        await base.OnConnectedAsync();
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        try
-        {
-            var claimedUserId = Context.User?.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Sub)?.Value;
-            var userId = Guid.TryParse(claimedUserId, out Guid parsedUserId) ? parsedUserId : throw new UnauthorizedAccessException();
+        var claimedUserId = Context.User?.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Sub)?.Value;
+        var userId = Guid.TryParse(claimedUserId, out Guid parsedUserId) ? parsedUserId : throw new UnauthorizedAccessException();
 
-            await BroadcastAsync(userId, await _presenceService.HandleDisconnectAsync(userId));
+        await BroadcastAsync(userId, await _presenceService.HandleDisconnectAsync(userId));
 
-            await base.OnDisconnectedAsync(exception);
-        }
-        catch (Exception ex)
-        {
-            throw new HubException(ex.Message);
-        }
+        await base.OnDisconnectedAsync(exception);
     }
 
     public async Task Heartbeat()
     {
-        try
-        {
-            var claimedUserId = Context.User?.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Sub)?.Value;
-            var userId = Guid.TryParse(claimedUserId, out Guid parsedUserId) ? parsedUserId : throw new UnauthorizedAccessException();
+        var claimedUserId = Context.User?.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Sub)?.Value;
+        var userId = Guid.TryParse(claimedUserId, out Guid parsedUserId) ? parsedUserId : throw new UnauthorizedAccessException();
 
-            await _presenceService.RenewConnectionAsync(userId);
-        }
-        catch (Exception ex)
-        {
-            throw new HubException(ex.Message);
-        }
+        await _presenceService.RenewConnectionAsync(userId);
     }
 
     public async Task SetStatus(PresenceStatus status)
     {
-        try
-        {
-            var claimedUserId = Context.User?.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Sub)?.Value;
-            var userId = Guid.TryParse(claimedUserId, out Guid parsedUserId) ? parsedUserId : throw new UnauthorizedAccessException();
+        var claimedUserId = Context.User?.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Sub)?.Value;
+        var userId = Guid.TryParse(claimedUserId, out Guid parsedUserId) ? parsedUserId : throw new UnauthorizedAccessException();
 
-            await BroadcastAsync(userId, await _presenceService.SetStatusAsync(userId, status));
-        }
-        catch (Exception ex)
-        {
-            throw new HubException(ex.Message);
-        }
+        await BroadcastAsync(userId, await _presenceService.SetStatusAsync(userId, status));
     }
 
     private async Task BroadcastAsync(Guid userId, PresenceChange? change)

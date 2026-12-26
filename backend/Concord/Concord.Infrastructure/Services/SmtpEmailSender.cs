@@ -2,15 +2,17 @@ using Concord.Application.Email;
 using Concord.Infrastructure.Settings;
 using MailKit.Net.Smtp;
 using MailKit.Security;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeKit;
 
 namespace Concord.Infrastructure.Services;
 
-public class SmtpEmailSender(IOptions<EmailSettings> emailOptions, ILogger<SmtpEmailSender> logger) : IEmailSender
+public class SmtpEmailSender(IOptions<EmailSettings> emailOptions, IHostEnvironment environment, ILogger<SmtpEmailSender> logger) : IEmailSender
 {
     private readonly EmailSettings _settings = emailOptions.Value;
+    private readonly IHostEnvironment _environment = environment;
     private readonly ILogger<SmtpEmailSender> _logger = logger;
 
     public async Task SendPasswordResetEmailAsync(string toEmail, string resetLink)
@@ -33,9 +35,7 @@ public class SmtpEmailSender(IOptions<EmailSettings> emailOptions, ILogger<SmtpE
 
         if (string.IsNullOrWhiteSpace(_settings.SmtpHost))
         {
-            _logger.LogWarning(
-                "SmtpHost is not configured - skipping real email send. Password reset link for {Email}: {ResetLink}",
-                toEmail, resetLink);
+            LogUnsentLink("Password reset", toEmail, resetLink);
             return;
         }
 
@@ -62,13 +62,20 @@ public class SmtpEmailSender(IOptions<EmailSettings> emailOptions, ILogger<SmtpE
 
         if (string.IsNullOrWhiteSpace(_settings.SmtpHost))
         {
-            _logger.LogWarning(
-                "SmtpHost is not configured - skipping real email send. Email verification link for {Email}: {VerificationLink}",
-                toEmail, verificationLink);
+            LogUnsentLink("Email verification", toEmail, verificationLink);
             return;
         }
 
         await SendAsync(toEmail, subject, body);
+    }
+
+    // The link signs in as the user, so outside Development it must not reach the logs.
+    private void LogUnsentLink(string kind, string toEmail, string link)
+    {
+        if (_environment.IsDevelopment())
+            _logger.LogWarning("SmtpHost is not configured - skipping real email send. {Kind} link for {Email}: {Link}", kind, toEmail, link);
+        else
+            _logger.LogError("SmtpHost is not configured - {Kind} email was not sent", kind);
     }
 
     private async Task SendAsync(string toEmail, string subject, string body)
