@@ -27,6 +27,8 @@ services:
             - backend-uploads:/App/wwwroot/uploads
             - backend-private-uploads:/App/private-uploads
             - backend-dataprotection-keys:/App/keys
+            # Production keeps the same keys under $HOME instead (see Program.cs)
+            - backend-dataprotection-keys:/root/ASP.NET/DataProtection-Keys
         depends_on:
             db:
                 condition: service_healthy
